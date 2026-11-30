@@ -1,7 +1,6 @@
 """Service updates requested from Obsidian and carried out on the Mac by the USB connector."""
 import json
 import re
-from datetime import datetime, timezone
 from . import __version__, library
 
 VERSION = r"^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$"
@@ -14,23 +13,16 @@ def parse(value):
     return tuple(int(part) for part in match.groups()) if match else None
 
 
-def age(stamp):
-    try:
-        return (datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds()
-    except (TypeError, ValueError):
-        return float("inf")
-
-
 def view(value):
     """The stored request as the service sees it now: a restarted service proves its own version."""
     if not value or value["state"] not in {"requested", "running"}:
         return value
     if parse(__version__) >= parse(value["version"]):
         return {**value, "state": "complete", "message": f"Servidor actualizado a {__version__}."}
-    if value["state"] == "requested" and age(value["requested_at"]) > UNCLAIMED_SECONDS:
+    if value["state"] == "requested" and library.age(value["requested_at"]) > UNCLAIMED_SECONDS:
         return {**value, "state": "failed",
                 "message": "El conector USB del Mac no recogió la petición. Comprueba que el Mac está encendido y vuelve a intentarlo."}
-    if value["state"] == "running" and age(value["updated_at"]) > SILENT_SECONDS:
+    if value["state"] == "running" and library.age(value["updated_at"]) > SILENT_SECONDS:
         return {**value, "state": "failed", "message": "La actualización no terminó. Revisa logs/update.log en el Mac."}
     return value
 
@@ -54,7 +46,7 @@ def request(root, version):
     if parse(version) <= parse(__version__):
         raise ValueError(f"El servidor ya usa {__version__}.")
     device = library.device_state(root)
-    if not device.get("updater") or age(device.get("heartbeat_at")) > 60:
+    if not device.get("updater") or library.age(device.get("heartbeat_at")) > 60:
         raise ValueError("El conector USB del Mac no está activo o no admite actualizaciones automáticas. "
                          "Actualiza el servidor una vez con el paquete para macOS.")
     if device.get("state") == "working":

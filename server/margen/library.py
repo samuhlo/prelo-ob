@@ -11,10 +11,23 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 LOCK = threading.RLock()
+# The USB connector reports every few seconds. Storing each report rewrote the database and its
+# journal about 15,000 times a day (0.8 GB of SSD writes): a changed status is stored at once,
+# an unchanged one only when the stored heartbeat is this old. Fresher heartbeats live in memory.
+HEARTBEAT_STORE_SECONDS = 600
+HEARTBEATS = {}
 
 
 def now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def age(stamp):
+    """Seconds since an ISO timestamp; a missing or malformed one counts as infinitely old."""
+    try:
+        return (datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds()
+    except (TypeError, ValueError):
+        return float("inf")
 
 
 def edition(value):
@@ -274,12 +287,20 @@ def set_limit(root, gigabytes):
 
 
 def device_state(root, payload=None):
+    key = str(Path(root).resolve())
     with database(root) as db:
-        if payload is not None:
-            payload = {**payload, "heartbeat_at": now()}
-            db.execute("INSERT OR REPLACE INTO settings VALUES ('device',?)", (json.dumps(payload, ensure_ascii=False),))
         row = db.execute("SELECT value FROM settings WHERE key='device'").fetchone()
-        state = json.loads(row[0]) if row else {"state": "offline", "message": "Conector USB pendiente."}
+        state = json.loads(row[0]) if row else None
+        if payload is not None:
+            HEARTBEATS[key] = now()
+            known = state is not None and {k: v for k, v in state.items() if k != "heartbeat_at"} == payload
+            if not known or age(state.get("heartbeat_at")) >= HEARTBEAT_STORE_SECONDS:
+                state = {**payload, "heartbeat_at": HEARTBEATS[key]}
+                db.execute("INSERT OR REPLACE INTO settings VALUES ('device',?)", (json.dumps(state, ensure_ascii=False),))
+        if state is None:
+            state = {"state": "offline", "message": "Conector USB pendiente."}
+        elif HEARTBEATS.get(key, "") > state.get("heartbeat_at", ""):
+            state["heartbeat_at"] = HEARTBEATS[key]
         command = db.execute("SELECT value FROM settings WHERE key='sync_request'").fetchone()
         state["request"] = command[0] if command else ""
         return state
