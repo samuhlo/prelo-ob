@@ -85,19 +85,25 @@ def submit(root, job_id, request: PublicationRequest, build):
             record.update(state="running", message=message, updated_at=now())
             write(path, record)
 
+    def finish(**fields):
+        # One step under the lock: whoever reads the final state never finds the job still active.
+        with LOCK:
+            state = fields.pop("state")
+            if state == "failed" and key in CANCELLED:
+                state = "cancelled"
+            ACTIVE.discard(key)
+            CANCELLED.discard(key)
+            record.update(state=state, updated_at=now(), **fields)
+            write(path, record)
+
     def run():
         try:
             if cancelled():
                 raise Cancelled()
             result = build(request, job_id, progress, cancelled)
-            with LOCK:
-                record.update(state="complete", message="Edición terminada.", publication_id=result["id"], updated_at=now())
-                write(path, record)
+            finish(state="complete", message="Edición terminada.", publication_id=result["id"])
         except Exception as exc:
-            with LOCK:
-                message = str(exc) if isinstance(exc, ValueError) else "No se ha podido completar la edición."
-                record.update(state="cancelled" if key in CANCELLED else "failed", message=message, updated_at=now())
-                write(path, record)
+            finish(state="failed", message=str(exc) if isinstance(exc, ValueError) else "No se ha podido completar la edición.")
         finally:
             with LOCK:
                 ACTIVE.discard(key)
