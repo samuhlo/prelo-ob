@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- El servicio prepara su base de datos una sola vez y lee cada ficha de edición solo cuando cambia; consultar la biblioteca ya no escribe en disco. Con 200 ediciones, cada consulta de Obsidian pasa de 56 a 7 ms.
+- La limpieza de la biblioteca mide el espacio una vez en lugar de recorrer el volumen por cada edición, y la pestaña Kobo cuenta los subrayados sin leerlos todos.
+- Prelo deja de consultar al Mac mientras su pestaña no está a la vista y se pone al día al volver a ella.
+
 ## 1.0.3 — Beta
 
 - El servicio deja de reescribir su base de datos con cada aviso del conector USB (cada 5 s, unos 0,8 GB de escrituras al día en el disco del Mac). Guarda el estado cuando cambia y el último aviso cada 10 minutos; los avisos intermedios se conservan en memoria y Obsidian y la actualización del servidor siguen viéndolos al momento.
