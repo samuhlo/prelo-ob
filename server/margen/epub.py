@@ -13,7 +13,7 @@ from markdown_it import MarkdownIt
 from markdown_it.token import Token
 from urllib.parse import unquote
 from PIL import Image, ImageDraw
-from .models import PublicationRequest, EditorialPlan
+from .models import PublicationRequest, EditorialPlan, SCREEN_WIDTH
 from .design import cover_jpeg, cover_svg, opener_jpeg
 
 XHTML = "http://www.w3.org/1999/xhtml"
@@ -77,6 +77,12 @@ p.illustration-caption { display:block; height:auto; font-family:sans-serif; fon
 .retro90 p.retro-figure img { max-width:100%; height:auto; }
 .retro90 .retro-label { color:#b82c22; font-weight:bold; letter-spacing:0.1em; }
 .retro90 .article-meta { font-family:sans-serif; font-size:0.75em; color:#455563; margin-bottom:1.5em; }
+.notebook .figure-label { font-family:sans-serif; font-size:0.8em; color:#475a60; }
+.notebook .ai-made { font-family:sans-serif; font-size:0.8em; color:#475a60; border-left:0.2em solid #94b4b4; padding-left:0.6em; }
+.notebook .block-intro { font-size:1.1em; }
+.notebook dt { font-family:sans-serif; font-weight:bold; margin-top:0.9em; page-break-after:avoid; }
+.notebook dd { margin:0.2em 0 0 1em; }
+.notebook .see { font-size:0.85em; color:#475a60; }
 """
 
 
@@ -84,6 +90,9 @@ LABELS = {
     "es": {"cover": "Portada", "aids": "Apoyos de estudio · IA", "illustration": "Ilustración",
            "adapted": "Texto adaptado con IA a partir de la nota original.", "issue": "En este número",
            "toc": "Índice", "image": "Imagen", "no_description": "sin descripción",
+           "block": "Bloque", "in_block": "En este bloque", "presentation": "Presentación", "organization": "Cómo se organiza",
+           "key_points": "Puntos clave", "glossary": "Glosario", "figures": "Índice de figuras", "figure": "Figura",
+           "see": "Ver", "notes": ("nota", "notas"), "ai_made": "Elaborado con IA a partir de tus notas.",
            "callouts": {"note": "Nota", "info": "Información", "tip": "Consejo", "hint": "Consejo", "success": "Correcto",
                         "check": "Correcto", "done": "Hecho", "question": "Pregunta", "help": "Pregunta", "faq": "Pregunta",
                         "warning": "Atención", "caution": "Atención", "attention": "Atención", "important": "Importante",
@@ -93,6 +102,9 @@ LABELS = {
     "gl": {"cover": "Portada", "aids": "Apoios de estudo · IA", "illustration": "Ilustración",
            "adapted": "Texto adaptado con IA a partir da nota orixinal.", "issue": "Neste número",
            "toc": "Índice", "image": "Imaxe", "no_description": "sen descrición",
+           "block": "Bloque", "in_block": "Neste bloque", "presentation": "Presentación", "organization": "Como se organiza",
+           "key_points": "Puntos clave", "glossary": "Glosario", "figures": "Índice de figuras", "figure": "Figura",
+           "see": "Ver", "notes": ("nota", "notas"), "ai_made": "Elaborado con IA a partir das túas notas.",
            "callouts": {"note": "Nota", "info": "Información", "tip": "Consello", "hint": "Consello", "success": "Correcto",
                         "check": "Correcto", "done": "Feito", "question": "Pregunta", "help": "Pregunta", "faq": "Pregunta",
                         "warning": "Atención", "caution": "Atención", "attention": "Atención", "important": "Importante",
@@ -106,10 +118,8 @@ SHORT_NOTE = 1500
 
 
 # Alt texts that only say "an image" make no caption.
-GENERIC_ALT = re.compile(r"^(esquema o captura|imagen|imaxe|image|captura|esquema|figura)?$|\.(png|jpe?g|gif|webp)$", re.I)
+GENERIC_ALT = re.compile(r"^(esquema o captura|imagen|imaxe|image|captura|esquema|figura|\d+(x\d+)?)?$|\.(png|jpe?g|gif|webp)$", re.I)
 PIXEL_WIDTH = 640
-# Kobo Libra Colour, portrait.
-SCREEN_WIDTH = 1264
 
 
 def lossless_png(raw: bytes) -> bytes:
@@ -118,6 +128,33 @@ def lossless_png(raw: bytes) -> bytes:
         output = io.BytesIO()
         image.save(output, format="PNG", optimize=True)
     return output.getvalue()
+
+
+def reading_image(raw: bytes, media_type: str):
+    """Cuaderno de unidad: every picture at most as wide as the reader's screen, so a whole unit
+    stays a light book. WebP becomes PNG, which e-reader engines show reliably; GIFs stay as they are."""
+    if media_type == "image/gif":
+        return raw, media_type
+    with Image.open(io.BytesIO(raw)) as source:
+        source.load()
+        if source.width <= SCREEN_WIDTH and media_type != "image/webp":
+            return raw, media_type
+        picture = source if source.mode in {"RGB", "RGBA", "L", "LA"} else source.convert(
+            "RGBA" if source.mode in {"P", "PA"} and "transparency" in source.info or source.mode == "PA" else "RGB")
+        if picture.width > SCREEN_WIDTH:
+            picture = picture.resize((SCREEN_WIDTH, max(1, round(picture.height * SCREEN_WIDTH / picture.width))), Image.LANCZOS)
+    output = io.BytesIO()
+    if media_type == "image/jpeg":
+        picture.convert("RGB").save(output, format="JPEG", quality=88, optimize=True)
+        return output.getvalue(), "image/jpeg"
+    picture.save(output, format="PNG", optimize=True)
+    if picture.mode == "RGB" and picture.getcolors(256) is None:
+        # Screenshots: a 256-colour palette usually weighs far less and reads the same on e-ink.
+        palette = io.BytesIO()
+        picture.quantize(256, method=Image.Quantize.MEDIANCUT).save(palette, format="PNG", optimize=True)
+        if palette.tell() < output.tell():
+            output = palette
+    return output.getvalue(), "image/png"
 
 
 def retro_image(raw: bytes, media_type: str):
@@ -333,6 +370,44 @@ def section_list(items):
     return "<ol>" + "".join(entry(*item) for item in tree) + "</ol>" if tree else ""
 
 
+def number_figures(body, figures, file, title, labels):
+    """Cuaderno de unidad: each picture gets its number under it and an entry in the figure index.
+    A picture whose description is only a file name takes the name of the section it illustrates."""
+    content = lhtml.fragment_fromstring(body or "<p/>", create_parent="div")
+    section = ""
+    for node in content.iter("h2", "h3", "img"):
+        if node.tag != "img":
+            section = node.text_content().strip()
+            continue
+        if not node.get("src", "").startswith("../assets/"):
+            continue
+        number = len(figures) + 1
+        node.set("id", f"fig_{number}")
+        alt = " ".join((node.get("alt") or "").split())
+        described = not GENERIC_ALT.search(alt)
+        caption = alt if described else section or title
+        figures.append((number, caption if caption != title else "", f"{file}#fig_{number}", title))
+        parent = node.getparent()
+        if parent.tag == "p" and parent.get("class") == "figure":
+            etree.SubElement(parent, "br")
+            label = etree.SubElement(parent, "span")
+            label.set("class", "figure-label")
+            label.text = f"{labels['figure']} {number}" + (f" · {alt}" if described else "")
+    return "".join(etree.tostring(n, encoding="unicode", method="xml") for n in content)
+
+
+def ai_made(labels):
+    return f'<p class="ai-made">{labels["ai_made"]}</p>'
+
+
+def paragraphs(text):
+    return "".join(f"<p>{html.escape(' '.join(p.split()))}</p>" for p in re.split(r"\n\s*\n", text) if p.strip())
+
+
+def counted(number, words):
+    return f"{number} {words[0] if number == 1 else words[1]}"
+
+
 def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str, directory: Path, illustrations=None):
     plan.verify_visuals(request)
     illustrations = illustrations or []
@@ -363,9 +438,13 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
     ]
     files["EPUB/text/cover.xhtml"] = xhtml(plan.title, f'<img src="../{cover_file}" alt="{LABELS[request.language]["cover"]}"/>',
                                            "cover", request.language)
+    notebook = request.style == "notebook"
+    page_class = "study notebook" if notebook else request.style
     for asset in request.assets:
         data, media_type = base64.b64decode(asset.data), asset.media_type
-        if media_type == "image/webp":
+        if notebook:
+            data, media_type = reading_image(data, media_type)
+        elif media_type == "image/webp":
             data, media_type = lossless_png(data), "image/png"
         if request.style == "retro90":
             data, media_type = retro_image(data, media_type)
@@ -401,7 +480,8 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
     # Consecutive short notes share one file; each keeps its own anchor and provenance.
     groups = []
     for entry in entries:
-        if entry["short"] and groups and groups[-1][0]["short"]:
+        # A notebook block opens on its own page, so its notes never share a file with another block.
+        if entry["short"] and groups and groups[-1][0]["short"] and not (notebook and groups[-1][0]["chapter"] is not entry["chapter"]):
             groups[-1].append(entry)
         else:
             groups.append([entry])
@@ -413,7 +493,41 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
             hrefs[entry["id"]] = file if position == 0 else f"{file}#n_{entry['id']}"
     opener_hrefs = {source_id: f"o_{source_id}.xhtml" for source_id in openers}
     source_map, spine, toc, headings = [], ["cover", "nav"], {}, {}
+    titles = {entry["id"]: entry["title"] for entry in entries}
+    numbers = {id(chapter): number for number, chapter in enumerate(plan.chapters, 1)}
+    frames = {block.title: block for block in plan.frame.blocks} if plan.frame else {}
+    figures, head, tail = [], [], []
+
+    def add_page(name, title, body):
+        files[f"EPUB/text/{name}.xhtml"] = xhtml(title, body, page_class, request.language)
+        manifest_items.append((name, f"text/{name}.xhtml", "application/xhtml+xml", ""))
+        spine.append(name)
+
+    def open_block(chapter):
+        """Block opener: what the block holds and, with the AI frame, what it teaches."""
+        number, frame = numbers[id(chapter)], frames.get(chapter.title)
+        intro = f'<div class="block-intro">{paragraphs(frame.intro)}</div>{ai_made(labels)}' if frame and frame.intro.strip() else ""
+        items = "".join(f'<li><a href="{hrefs[i]}">{html.escape(titles[i])}</a></li>' for i in chapter.source_ids)
+        add_page(f"bloque-{number}", chapter.title, f'<p class="eyebrow">{labels["block"]} {number}</p>'
+                 f'<h1>{html.escape(chapter.title)}</h1>{intro}<h2>{labels["in_block"]}</h2><ol>{items}</ol>')
+        toc[id(chapter)] = [chapter.title, f"bloque-{number}.xhtml", []]
+
+    def close_block(chapter):
+        number, frame = numbers[id(chapter)], frames.get(chapter.title)
+        if not frame or not frame.key_points:
+            return
+        points = "".join(f"<li>{html.escape(point)}</li>" for point in frame.key_points)
+        add_page(f"clave-{number}", labels["key_points"], f'<p class="eyebrow">{labels["block"]} {number} · {html.escape(chapter.title)}</p>'
+                 f'<h1>{labels["key_points"]}</h1>{ai_made(labels)}<ul>{points}</ul>')
+        toc[id(chapter)][2].append(f'<li><a href="clave-{number}.xhtml">{labels["key_points"]}</a></li>')
+
+    current = None
     for group in groups:
+        if notebook and group[0]["chapter"] is not current:
+            if current is not None:
+                close_block(current)
+            current = group[0]["chapter"]
+            open_block(current)
         sections = []
         for entry in group:
             note, article, chapter, source_id = entry["note"], entry["article"], entry["chapter"], entry["id"]
@@ -445,17 +559,19 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
                 body = "".join(etree.tostring(n, encoding="unicode", method="xml") for n in content)
             if request.style == "retro90":
                 body = retro_frames(body)
-            head = ""
+            if notebook:
+                body = number_figures(body, figures, files_of[source_id], entry["title"], labels)
+            intro = ""
             if source_id in openers:
                 # The art opens the article on its own page; its caption leads the text.
                 visual = openers[source_id]
-                head += (f'<div class="illustration-caption-box"><p class="illustration-caption">'
+                intro += (f'<div class="illustration-caption-box"><p class="illustration-caption">'
                          f'{labels["illustration"]}: {html.escape(visual["caption"] or visual["concept"])}</p></div>')
             if request.writing_mode != "original":
-                head += f'<p class="article-meta">{labels["adapted"]}</p>'
+                intro += f'<p class="article-meta">{labels["adapted"]}</p>'
             eyebrow = f'{entry["index"]:02d} / {chapter.title}'
             sections.append(f'<div class="article" id="n_{source_id}"><p class="eyebrow">{html.escape(eyebrow)}</p>'
-                            f'<h1>{html.escape(entry["title"])}</h1>{head}{body}</div>')
+                            f'<h1>{html.escape(entry["title"])}</h1>{intro}{body}</div>')
             if source_id in openers:
                 opener, picture = f"text/o_{source_id}.xhtml", f"art/o_{source_id}.jpg"
                 files["EPUB/" + picture] = opener_jpeg(eyebrow, entry["title"], base64.b64decode(openers[source_id]["data"], validate=True))
@@ -477,17 +593,40 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
             toc.setdefault(id(chapter), [chapter.title, target, []])[2].append(
                 f'<li><a href="{target}">{html.escape(entry["title"])}</a>{contents}</li>')
         href = "text/" + files_of[group[0]["id"]]
-        files["EPUB/" + href] = xhtml(group[0]["title"], "".join(sections), request.style, request.language)
+        files["EPUB/" + href] = xhtml(group[0]["title"], "".join(sections), page_class, request.language)
         manifest_items.append(("n_" + group[0]["id"], href, "application/xhtml+xml", ""))
         spine.append("n_" + group[0]["id"])
+    if current is not None:
+        close_block(current)
+    if notebook and plan.frame:
+        blocks = "".join(f'<li><a href="bloque-{numbers[id(c)]}.xhtml">{html.escape(c.title)}</a> · {counted(len(c.source_ids), labels["notes"])}</li>'
+                         for c in plan.chapters)
+        add_page("presentacion", labels["presentation"], f'<h1>{labels["presentation"]}</h1>{ai_made(labels)}'
+                 f'{paragraphs(plan.frame.presentation)}<h2>{labels["organization"]}</h2><ol>{blocks}</ol>')
+        # The presentation opens the book, right after its index.
+        spine.insert(2, spine.pop())
+        head.append(("presentacion.xhtml", labels["presentation"]))
+    if notebook and plan.frame and plan.frame.glossary:
+        terms = "".join(f'<dt>{html.escape(e.term)}</dt><dd>{html.escape(e.definition)} <span class="see">{labels["see"]}: '
+                        + ", ".join(f'<a href="{hrefs[i]}">{html.escape(titles[i])}</a>' for i in e.source_ids if i in hrefs)
+                        + "</span></dd>" for e in plan.frame.glossary)
+        add_page("glosario", labels["glossary"], f'<h1>{labels["glossary"]}</h1>{ai_made(labels)}<dl>{terms}</dl>')
+        tail.append(("glosario.xhtml", labels["glossary"]))
+    if figures:
+        items = "".join(f'<li><a href="{href}">{labels["figure"]} {number}{" · " + html.escape(caption) if caption else ""} · {html.escape(title)}</a></li>'
+                        for number, caption, href, title in figures)
+        add_page("figuras", labels["figures"], f'<h1>{labels["figures"]}</h1><ol>{items}</ol>')
+        tail.append(("figuras.xhtml", labels["figures"]))
     for name in [n for n in files if n.startswith("EPUB/text/n_")]:
         files[name] = link_sections(files[name], headings, hrefs, files_of, notes, warnings)
     files["EPUB/text/nav.xhtml"] = xhtml(labels["toc"],
         f'<p class="eyebrow">{labels["issue"]}</p><h1>{html.escape(plan.title)}</h1>'
         f'<p>{html.escape(plan.subtitle)}</p><nav epub:type="toc" id="toc"><h2>{labels["toc"]}</h2><ol>'
+        + "".join(f'<li><a href="{target}">{html.escape(title)}</a></li>' for target, title in head)
         + "".join(f'<li><a href="{target}">{html.escape(title)}</a>{"<ol>" + "".join(items) + "</ol>" if items else ""}</li>'
                   for title, target, items in toc.values())
-        + "</ol></nav>", request.style, request.language)
+        + "".join(f'<li><a href="{target}">{html.escape(title)}</a></li>' for target, title in tail)
+        + "</ol></nav>", page_class, request.language)
     package = etree.Element(f"{{{OPF}}}package", nsmap={None: OPF}, version="3.0",
                             attrib={"unique-identifier": "pub-id", "xml:lang".replace("xml:", "{http://www.w3.org/XML/1998/namespace}"): request.language})
     metadata = etree.SubElement(package, "metadata", nsmap={"dc": DC})
