@@ -6,7 +6,7 @@ import { promises as fs, constants as fsConstants } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { openKoboDatabase } from "./sqlite";
-import { apiErrorMessage, validateNoteSizes, appendHighlight, hash, readHighlights, ResolvedHighlight, highlightFilename, modernizeHighlightDates, safeRelative } from "./core";
+import { apiErrorMessage, validateNoteSizes, appendHighlight, hash, readHighlights, ResolvedHighlight, highlightFilename, modernizeHighlightDates, noteLink, safeRelative } from "./core";
 import { writingModes, studyAids, WritingMode, StudyAids, Language } from "./editorial";
 import { Composer, MARGEN_ICON, STUDIO_TYPE, StudioTab, StudioView } from "./studio";
 import { draftFromComposer, emptyComposer, parkedComposers } from "./session";
@@ -640,13 +640,15 @@ export default class Prelo extends Plugin {
         replacements.push({ start: embed.position.start.offset, end: embed.position.end.offset, value: `![${alt}](margen-asset:${id})` });
       }
       for (const link of cache?.links ?? []) {
-        const destination = this.app.metadataCache.getFirstLinkpathDest(link.link.split("#")[0], file.path);
+        const linked = link.link.split("#")[0];
+        // [[#Section]] points inside the same note.
+        const destination = linked ? this.app.metadataCache.getFirstLinkpathDest(linked, file.path) : file;
         if (!destination || !idByPath.has(destination.path)) continue;
         if (raw.slice(link.position.start.offset, link.position.end.offset) !== link.original)
           throw new Error(`Obsidian está actualizando «${file.basename}». Espera un momento y vuelve a publicar.`);
         const label = (link.displayText || destination.basename).replace(/[\[\]\n]/g, "");
         replacements.push({ start: link.position.start.offset, end: link.position.end.offset,
-          value: `[${label}](margen-note:${idByPath.get(destination.path)})` });
+          value: `[${label}](${noteLink(idByPath.get(destination.path)!, link.link)})` });
       }
       let markdown = raw;
       for (const replacement of replacements.sort((a, b) => b.start - a.start))

@@ -110,3 +110,11 @@ export function validateNoteSizes(texts: string[]): void {
   if (total > 600_000)
     throw new Error(`La selección tiene ${total.toLocaleString("es-ES")} caracteres; el máximo por edición es 600.000. Reduce la selección o divídela en varios números.`);
 }
+
+/** Link to a selected note for the service; a heading link keeps its last section, encoded so
+ *  spaces and parentheses survive in a Markdown destination. Block references open the note. */
+export function noteLink(id: string, link: string): string {
+  const section = link.split("#").slice(1).filter(Boolean).pop();
+  if (!section || section.startsWith("^")) return `margen-note:${id}`;
+  return `margen-note:${id}#${encodeURIComponent(section).replace(/[()]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase())}`;
+}

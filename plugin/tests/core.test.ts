@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import initSqlJs from "sql.js";
-import { appendHighlight, readHighlights, ResolvedHighlight, safeRelative, highlightFilename, readerDate, modernizeHighlightDates } from "../src/core";
+import { appendHighlight, readHighlights, ResolvedHighlight, safeRelative, highlightFilename, readerDate, modernizeHighlightDates, noteLink } from "../src/core";
 
 test("Kobo database: annotations and metadata, without altering the source database", async () => {
   const SQL = await initSqlJs();
@@ -69,4 +69,13 @@ test("Date migration preserves quotes, personal text and duplicate markers", () 
   assert.ok(migrated.includes(marker) && migrated.includes("> Texto") && migrated.includes("Mi reflexión."));
   assert.equal(modernizeHighlightDates(migrated), migrated);
   assert.ok(appendHighlight("# Notas", highlight, null).includes("Fecha : 20/10/2026"));
+});
+
+test("note links keep the linked section, encoded for a Markdown destination", () => {
+  assert.equal(noteLink("b", "Guía"), "margen-note:b");
+  assert.equal(noteLink("b", "Guía#Paso 2"), "margen-note:b#Paso%202");
+  assert.equal(noteLink("b", "Guía#Parte#Paso (final)"), "margen-note:b#Paso%20%28final%29");
+  assert.equal(noteLink("b", "#Paso 2"), "margen-note:b#Paso%202");
+  // Block references have no heading to land on: the link opens the note.
+  assert.equal(noteLink("b", "Guía#^abc123"), "margen-note:b");
 });
