@@ -1,6 +1,6 @@
 # Aceptación de la candidata beta
 
-La versión preparada es **1.0.3**. No se considera lista para anunciar únicamente porque sus pruebas automáticas pasen. El estado preciso está en [beta-acceptance.json](beta-acceptance.json).
+La versión preparada es **1.1.0**. No se considera lista para anunciar únicamente porque sus pruebas automáticas pasen. El estado preciso está en [beta-acceptance.json](beta-acceptance.json).
 
 ## Comprobaciones automáticas
 
@@ -18,6 +18,10 @@ Los tests de instalación inyectan fallos por etapa en fixtures. Los controles d
 4. Recuperar una biblioteca aislada con publicaciones, citas y un EPUB pendiente y servirla de nuevo. Diferenciar esta recuperación lógica de la recuperación completa de un Mac y de sus secretos.
 
 El workflow de publicación exige los resultados de esta versión y de la huella de sus archivos de producto. Las dispensas del propietario se registran como `waived`, no como pruebas superadas, y el workflow solo las admite para las versiones y comprobaciones que enumera: en 1.0.0, la instalación en otro Mac limpio. Ninguna dispensa acepta otra versión o huella. Cambiar el producto invalida una aceptación anterior; `set_version.py` reinicia los estados al preparar otra versión. El archivo es un registro humano revisable, no una prueba de que las acciones físicas se hayan ejecutado.
+
+## Resultados de 1.1.0 (pendiente)
+
+1.1.0 añade el cuaderno de unidad, el formato de estudio (callouts, resaltados, enlaces a apartados, esquemas Mermaid como imagen e índice con apartados) y consultas más ligeras del servicio. No cambia el esquema de la base de datos, los identificadores, la copia USB ni la importación de subrayados. Las fichas de edición pueden llevar el marco del cuaderno (`plan.frame`) y los borradores su carpeta (`folder`); las versiones anteriores ignoran ambos campos. Pasan las pruebas automáticas del servicio y del plugin, y EPUBCheck no da avisos con un cuaderno real de 38 notas y 112 imágenes. Además de las cuatro comprobaciones manuales, falta dibujar los esquemas Mermaid en Obsidian real y leer un cuaderno en el Kobo físico con un subrayado que vuelva a su nota.
 
 ## Resultados de 1.0.3 (pendiente)
 

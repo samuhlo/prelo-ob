@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 1.1.0 — Beta
 
 - El servicio prepara su base de datos una sola vez y lee cada ficha de edición solo cuando cambia; consultar la biblioteca ya no escribe en disco. Con 200 ediciones, cada consulta de Obsidian pasa de 56 a 7 ms.
 - La limpieza de la biblioteca mide el espacio una vez en lugar de recorrer el volumen por cada edición, y la pestaña Kobo cuenta los subrayados sin leerlos todos.
@@ -11,6 +11,8 @@
 - **Cuaderno de unidad.** Clic derecho en una carpeta → **Crear cuaderno de estudio** publica la unidad entera como un libro: un bloque por subcarpeta, en el orden de la ruta de su `index.md` (o de las carpetas si no lo tiene), con una página de apertura por bloque, índice de bloques, notas y apartados, e índice de figuras numeradas. Los `index.md` no se publican como artículos.
 - Con IA (activada por defecto y desactivable), el cuaderno añade una presentación de la unidad, una entrada y los puntos clave de cada bloque y un glosario que remite a las notas, todo marcado como elaborado con IA. El cuerpo de las notas no se reescribe. Sin `index.md`, la IA ordena las notas dentro de cada bloque.
 - Las imágenes del cuaderno se reducen al ancho del Kobo (1264 px) y cuentan así para el límite, de 200 megapíxeles por tomo. Una unidad que supera 600.000 caracteres, 100 notas, 200 imágenes o 32 MB de imágenes se divide en tomos («· I», «· II») por bloques completos.
+- Los cuadernos necesitan el servicio 1.1.0: con uno anterior, Prelo pide actualizar el servidor antes de crearlos.
+- Aceptación de 1.1.0 pendiente de las cuatro comprobaciones manuales y de leer un cuaderno de unidad en el Kobo.
 
 ## 1.0.3 — Beta
 
