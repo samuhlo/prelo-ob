@@ -51,7 +51,7 @@ def release_gate_source():
     return textwrap.dedent(workflow.split("python - <<'PY'\n",1)[1].split('\n          PY',1)[0])
 
 
-def test_release_allows_only_the_documented_clean_install_waiver(tmp_path, monkeypatch):
+def test_release_allows_only_the_documented_waivers(tmp_path, monkeypatch):
     import pytest
     record=fixture(tmp_path)
     install=record['checks']['clean_mac_install']
@@ -68,7 +68,7 @@ def test_release_allows_only_the_documented_clean_install_waiver(tmp_path, monke
     install.pop('approved_by');save()
     with pytest.raises(SystemExit):exec(compile(release_gate_source(),'release_acceptance','exec'),{})
     install['approved_by']='owner'
-    for version in ['0.11.0','1.1.0']:
+    for version in ['0.11.0','1.2.0']:
         record['version']=version
         (tmp_path/'manifest.json').write_text(json.dumps({'version':version}))
         record['product_sha256']=product_digest(tmp_path);save()
@@ -79,3 +79,19 @@ def test_release_allows_only_the_documented_clean_install_waiver(tmp_path, monke
     (tmp_path/'server/margen/app.py').write_text('# Changed after acceptance')
     with pytest.raises(SystemExit):exec(compile(release_gate_source(),'release_acceptance','exec'),{})
 
+
+
+def test_release_accepts_the_owner_waiver_of_every_manual_check_for_1_1_0(tmp_path, monkeypatch):
+    import pytest
+    (tmp_path/'docs').mkdir();(tmp_path/'server/margen').mkdir(parents=True)
+    (tmp_path/'manifest.json').write_text('{"version":"1.1.0"}')
+    (tmp_path/'server/margen/app.py').write_text('# product code')
+    record={'version':'1.1.0','product_sha256':product_digest(tmp_path),'checks':{
+        name:{'status':'waived','date':'2026-12-01','summary':'Synthetic waiver fixture','approved_by':'owner'} for name in REQUIRED}}
+    def save():
+        (tmp_path/'docs/beta-acceptance.json').write_text(json.dumps(record))
+    monkeypatch.chdir(tmp_path)
+    save()
+    exec(compile(release_gate_source(),'release_acceptance','exec'),{})
+    record['checks']['backup_recovery'].pop('approved_by');save()
+    with pytest.raises(SystemExit):exec(compile(release_gate_source(),'release_acceptance','exec'),{})

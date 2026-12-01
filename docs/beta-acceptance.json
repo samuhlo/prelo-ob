@@ -1,30 +1,30 @@
 {
   "version": "1.1.0",
-  "product_sha256": "",
+  "product_sha256": "8d3c4007572451b10f5f489e9a4e86ffa9b5e728770a9a65737a1be49e9a24e5",
   "checks": {
     "clean_mac_install": {
-      "status": "pending",
-      "date": "",
-      "summary": "Revalidar para esta versión.",
-      "confirmed_by": "owner"
+      "status": "waived",
+      "date": "2026-12-01",
+      "summary": "El propietario dispensa expresamente la instalación de 1.1.0 en otro Mac limpio para publicarla y probarla después. Los instaladores no cambian respecto a 1.0.2. No se certifica esa prueba para esta versión.",
+      "approved_by": "owner"
     },
     "obsidian_upgrade": {
-      "status": "pending",
-      "date": "",
-      "summary": "Revalidar para esta versión.",
-      "confirmed_by": "owner"
+      "status": "waived",
+      "date": "2026-12-01",
+      "summary": "El propietario dispensa expresamente la actualización 1.0.2 → 1.1.0 en Obsidian real para hacerla tras publicar. Pruebas automáticas del plugin y del borrador del cuaderno; no certifican la actualización.",
+      "approved_by": "owner"
     },
     "usb_roundtrip": {
-      "status": "pending",
-      "date": "",
-      "summary": "Revalidar para esta versión.",
-      "confirmed_by": "owner"
+      "status": "waived",
+      "date": "2026-12-01",
+      "summary": "El propietario dispensa expresamente la ida y vuelta USB con Kobo físico para 1.1.0. La copia USB y la importación de subrayados no cambian; el cuaderno de unidad conserva las anclas de nota y bloque. No se certifica una prueba física de esta versión.",
+      "approved_by": "owner"
     },
     "backup_recovery": {
-      "status": "pending",
-      "date": "",
-      "summary": "Revalidar para esta versión.",
-      "confirmed_by": "owner"
+      "status": "waived",
+      "date": "2026-12-01",
+      "summary": "El propietario dispensa expresamente la recuperación de biblioteca para 1.1.0. El formato de la biblioteca y de las copias no cambia; las fichas pueden llevar plan.frame, que las versiones anteriores ignoran. No se certifica una recuperación de esta versión.",
+      "approved_by": "owner"
     }
   }
 }

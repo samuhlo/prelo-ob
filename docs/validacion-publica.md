@@ -17,15 +17,13 @@ Los tests de instalación inyectan fallos por etapa en fixtures. Los controles d
 3. Con Kobo físico: copiar publicaciones sintéticas, verificar importación y lectura, crear una cita, recuperar su nota y comprobar que una segunda importación no duplica ni borra comentarios. Retirar únicamente los libros sintéticos. Registrar el modelo/firmware de forma privada y publicar solo un resumen sin identificadores del dispositivo.
 4. Recuperar una biblioteca aislada con publicaciones, citas y un EPUB pendiente y servirla de nuevo. Diferenciar esta recuperación lógica de la recuperación completa de un Mac y de sus secretos.
 
-El workflow de publicación exige los resultados de esta versión y de la huella de sus archivos de producto. Las dispensas del propietario se registran como `waived`, no como pruebas superadas, y el workflow solo las admite para las versiones y comprobaciones que enumera: en 1.0.0, la instalación en otro Mac limpio. Ninguna dispensa acepta otra versión o huella. Cambiar el producto invalida una aceptación anterior; `set_version.py` reinicia los estados al preparar otra versión. El archivo es un registro humano revisable, no una prueba de que las acciones físicas se hayan ejecutado.
+El workflow de publicación exige los resultados de esta versión y de la huella de sus archivos de producto. Las dispensas del propietario se registran como `waived`, no como pruebas superadas, y el workflow solo las admite para las versiones y comprobaciones que enumera: en 1.0.0, la instalación en otro Mac limpio; en 1.1.0, las cuatro comprobaciones manuales. Ninguna dispensa acepta otra versión o huella. Cambiar el producto invalida una aceptación anterior; `set_version.py` reinicia los estados al preparar otra versión. El archivo es un registro humano revisable, no una prueba de que las acciones físicas se hayan ejecutado.
 
-## Resultados de 1.1.0 (pendiente)
+## Resultados de 1.1.0 (1 de diciembre de 2026)
 
-1.1.0 añade el cuaderno de unidad, el formato de estudio (callouts, resaltados, enlaces a apartados, esquemas Mermaid como imagen e índice con apartados) y consultas más ligeras del servicio. No cambia el esquema de la base de datos, los identificadores, la copia USB ni la importación de subrayados. Las fichas de edición pueden llevar el marco del cuaderno (`plan.frame`) y los borradores su carpeta (`folder`); las versiones anteriores ignoran ambos campos. Pasan las pruebas automáticas del servicio y del plugin, y EPUBCheck no da avisos con un cuaderno real de 38 notas y 112 imágenes. Además de las cuatro comprobaciones manuales, falta dibujar los esquemas Mermaid en Obsidian real y leer un cuaderno en el Kobo físico con un subrayado que vuelva a su nota.
+1.1.0 añade el cuaderno de unidad, el formato de estudio (callouts, resaltados, enlaces a apartados, esquemas Mermaid como imagen e índice con apartados) y consultas más ligeras del servicio. Incluye la corrección que deja de reescribir la base de datos del servicio con cada aviso del conector USB, preparada como 1.0.3 y no publicada por separado. No cambia el esquema de la base de datos, los identificadores, la copia USB ni la importación de subrayados. Las fichas de edición pueden llevar el marco del cuaderno (`plan.frame`) y los borradores su carpeta (`folder`); las versiones anteriores ignoran ambos campos.
 
-## Resultados de 1.0.3 (pendiente)
-
-1.0.3 deja de reescribir la base de datos del servicio con cada aviso del conector USB. No cambia el esquema, los identificadores, la copia USB, la importación de subrayados ni el formato de la biblioteca. Las cuatro comprobaciones manuales están pendientes.
+Pasan las pruebas automáticas del servicio y del plugin, y EPUBCheck no da avisos con un cuaderno real de 38 notas y 112 imágenes, con y sin marco de IA. El marco se ha probado con un proveedor simulado. El propietario ha dispensado expresamente las cuatro comprobaciones manuales para publicar esta versión y probarla después: ninguna se ha realizado ni se certifica para 1.1.0. Tampoco se han comprobado aún el dibujo de los esquemas Mermaid en Obsidian real ni la lectura de un cuaderno en el Kobo físico con un subrayado que vuelva a su nota. La última aceptación física es la de 1.0.2.
 
 ## Resultados de 1.0.2 (29 de octubre de 2026)
 
@@ -48,7 +46,7 @@ No se ha instalado este paquete 1.0.0 en otro Mac limpio ni comprobado allí el 
 - Servicio y automatismo USB en macOS; plugin de escritorio. USB sigue siendo el flujo principal.
 - Una biblioteca personal y copias sincronizadas del mismo vault; no alojamiento público multiusuario.
 - No se certifican todos los modelos/firmwares Kobo ni trazos manuscritos del lápiz.
-- Canvas, Dataview, fórmulas, PDF incrustado y Mermaid renderizado requieren adaptadores; los límites de conversión se mantienen explícitos.
+- Canvas, Dataview, fórmulas y PDF incrustado requieren adaptadores; los límites de conversión se mantienen explícitos. Mermaid se dibuja en Obsidian de escritorio; si falla, viaja como código con aviso.
 - La IA puede fallar por cuenta, modelo o cuota. Un control literal no garantiza que todas las relaciones o matices sean fieles.
 - La sincronización simultánea de un mismo borrador entre equipos requiere prudencia; las pruebas de conservación local no equivalen a un sistema de edición colaborativa.
 - La beta externa conserva su actualizador. Una futura distribución en el catálogo oficial de Obsidian requiere adaptar ese mecanismo a sus políticas.

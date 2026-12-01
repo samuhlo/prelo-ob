@@ -2,6 +2,7 @@
 
 ## 1.1.0 — Beta
 
+- El servicio deja de reescribir su base de datos con cada aviso del conector USB (cada 5 s, unos 0,8 GB de escrituras al día en el disco del Mac). Guarda el estado cuando cambia y el último aviso cada 10 minutos; los avisos intermedios se conservan en memoria y Obsidian y la actualización del servidor siguen viéndolos al momento. Esta corrección se preparó como 1.0.3 y se publica dentro de 1.1.0.
 - El servicio prepara su base de datos una sola vez y lee cada ficha de edición solo cuando cambia; consultar la biblioteca ya no escribe en disco. Con 200 ediciones, cada consulta de Obsidian pasa de 56 a 7 ms.
 - La limpieza de la biblioteca mide el espacio una vez en lugar de recorrer el volumen por cada edición, y la pestaña Kobo cuenta los subrayados sin leerlos todos.
 - Prelo deja de consultar al Mac mientras su pestaña no está a la vista y se pone al día al volver a ella.
@@ -12,12 +13,7 @@
 - Con IA (activada por defecto y desactivable), el cuaderno añade una presentación de la unidad, una entrada y los puntos clave de cada bloque y un glosario que remite a las notas, todo marcado como elaborado con IA. El cuerpo de las notas no se reescribe. Sin `index.md`, la IA ordena las notas dentro de cada bloque.
 - Las imágenes del cuaderno se reducen al ancho del Kobo (1264 px) y cuentan así para el límite, de 200 megapíxeles por tomo. Una unidad que supera 600.000 caracteres, 100 notas, 200 imágenes o 32 MB de imágenes se divide en tomos («· I», «· II») por bloques completos.
 - Los cuadernos necesitan el servicio 1.1.0: con uno anterior, Prelo pide actualizar el servidor antes de crearlos.
-- Aceptación de 1.1.0 pendiente de las cuatro comprobaciones manuales y de leer un cuaderno de unidad en el Kobo.
-
-## 1.0.3 — Beta
-
-- El servicio deja de reescribir su base de datos con cada aviso del conector USB (cada 5 s, unos 0,8 GB de escrituras al día en el disco del Mac). Guarda el estado cuando cambia y el último aviso cada 10 minutos; los avisos intermedios se conservan en memoria y Obsidian y la actualización del servidor siguen viéndolos al momento.
-- Aceptación de 1.0.3 pendiente de las cuatro comprobaciones manuales.
+- El propietario dispensa expresamente para 1.1.0 las cuatro comprobaciones manuales, para probarla tras publicarla; ninguna se presenta como superada. Falta también leer un cuaderno de unidad en el Kobo físico.
 
 ## 1.0.2 — Beta
 
