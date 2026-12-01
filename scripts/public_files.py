@@ -40,6 +40,8 @@ plugin/src/assets.d.ts
 plugin/src/brand.ts
 plugin/src/core.ts
 plugin/src/delivery.ts
+plugin/src/diagrams.ts
+plugin/src/notebook.ts
 plugin/src/editorial.ts
 plugin/src/installation.ts
 plugin/src/connection.ts
@@ -53,6 +55,8 @@ plugin/src/updates.ts
 plugin/styles.css
 plugin/tests/core.test.ts
 plugin/tests/delivery.test.ts
+plugin/tests/diagrams.test.ts
+plugin/tests/notebook.test.ts
 plugin/tests/distribution.test.mjs
 plugin/tests/draft-recovery.test.ts
 plugin/tests/editorial.test.ts
@@ -108,7 +112,9 @@ server/margen/service_update.py
 server/margen/updater.py
 server/pyproject.toml
 server/requirements.lock
+server/tests/test_catalogue_load.py
 server/tests/test_command_safety.py
+server/tests/test_device_heartbeat.py
 server/tests/test_reader_identity.py
 server/tests/test_editorial_integrity.py
 server/tests/test_editorial_boundaries.py
@@ -122,6 +128,8 @@ server/tests/test_pipeline.py
 server/tests/test_image_boundaries.py
 server/tests/test_staged_editor.py
 server/tests/test_storage_recovery.py
+server/tests/test_study_render.py
+server/tests/test_notebook.py
 server/tests/test_service_update.py
 server/uv.lock
 tests/test_installation.py

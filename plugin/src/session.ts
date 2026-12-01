@@ -6,13 +6,14 @@ export const emptyComposer = (): Composer => ({
 });
 
 export const draftFromComposer = (c: Composer, id: string): Draft => ({
-  id, title: c.title, intent: c.intent, preserve_order: c.preserveOrder, style: c.style, paths: c.paths,
+  id, title: c.title, intent: c.intent, preserve_order: c.preserveOrder, style: c.style, paths: c.paths, ...c.folder ? { folder: c.folder } : {},
   writing_mode: c.writingMode, study_aids: c.studyAids, language: c.language ?? null, use_ai: c.useAI, send_to_kobo: c.sendToKobo,
 });
 
 export const composerFromDraft = (d: Draft): Composer => ({
   ...emptyComposer(), active: true, paths: d.paths, title: d.title, intent: d.intent, preserveOrder: d.preserve_order ?? false,
-  style: d.style === "retro90" ? "retro90" : "study", useAI: d.use_ai ?? d.style === "retro90", writingMode: d.writing_mode ?? "original",
+  style: d.style === "retro90" || d.style === "notebook" ? d.style : "study", useAI: d.use_ai ?? d.style === "retro90",
+  ...d.style === "notebook" && d.folder ? { folder: d.folder, step: 2 as const } : {}, writingMode: d.writing_mode ?? "original",
   studyAids: d.study_aids ?? "none", language: d.language ?? undefined, sendToKobo: d.send_to_kobo ?? true, draftId: d.id,
 });
 

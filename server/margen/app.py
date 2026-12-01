@@ -251,8 +251,8 @@ def artwork_image(edition_id: str, artwork_id: str):
 
 @app.post("/v1/highlights/resolve", dependencies=[Depends(auth)])
 def resolve_highlights(request: HighlightsRequest):
-    records = {r["id"]: r for r in library.records(data_root())}
-    return {"highlights": [resolve(h, records) for h in request.highlights]}
+    catalogue = library.Catalogue(data_root())
+    return {"highlights": [resolve(h, catalogue) for h in request.highlights]}
 
 
 class SourceIdentity(BaseModel):
@@ -544,13 +544,15 @@ class Draft(BaseModel):
     title: str = Field(default="", max_length=160)
     intent: str = Field(default="", max_length=2000)
     preserve_order: bool = False
-    style: Literal["study", "retro90"] = "study"
+    style: Literal["study", "retro90", "notebook"] = "study"
     writing_mode: WritingMode = "original"
     study_aids: StudyAids = "none"
     language: Language | None = None
     use_ai: bool = False
     send_to_kobo: bool = True
-    paths: list[str] = Field(min_length=1, max_length=100)
+    # A notebook keeps its folder: the plugin reads the notes again, in study order, when it is created.
+    folder: str = Field(default="", max_length=1000)
+    paths: list[str] = Field(min_length=1, max_length=1000)
 
 
 @app.get("/v1/drafts", dependencies=[Depends(auth)])

@@ -12,10 +12,17 @@ class Source(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     markdown: str = Field(max_length=200_000)
     original_sha256: str = Field(default="", pattern=r"^([a-f0-9]{64})?$")
+    # Cuaderno de unidad: the folder block the note belongs to, as shown to the reader.
+    block: str = Field(default="", max_length=160)
+
+
+# Kobo Libra Colour, portrait.
+SCREEN_WIDTH = 1264
 
 
 class Asset(BaseModel):
     _pixels: int = PrivateAttr(default=0)
+    _size: tuple[int, int] = PrivateAttr(default=(0, 0))
     id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
     media_type: Literal["image/png", "image/jpeg", "image/gif", "image/webp"]
     data: str = Field(max_length=12_000_000)
@@ -40,11 +47,17 @@ class Asset(BaseModel):
                 width, height = image.size
                 if max(width, height) > 20_000 or width * height > 20_000_000:
                     raise ValueError("Cada imagen admite hasta 20 megapíxeles y 20.000 píxeles por lado.")
-                self._pixels = width * height
+                self._pixels, self._size = width * height, (width, height)
                 image.verify()
         except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
             raise ValueError("El adjunto no es una imagen íntegra y compatible.") from exc
         return self
+
+    @property
+    def reading_pixels(self) -> int:
+        """Pixels once narrowed to the reader's screen, as a Cuaderno de unidad stores it."""
+        width, height = self._size
+        return width * height if width <= SCREEN_WIDTH else SCREEN_WIDTH * max(1, round(height * SCREEN_WIDTH / width))
 
 
 WritingMode = Literal["original", "narrative", "simple", "step_by_step", "review"]
@@ -52,11 +65,14 @@ StudyAids = Literal["none", "visual", "practice", "complete"]
 Language = Literal["es", "gl"]
 
 
+NOTEBOOK_PIXELS = 200_000_000
+
+
 class PublicationRequest(BaseModel):
     title: str = Field(default="", max_length=160)
     intent: str = Field(default="", max_length=2000)
     preserve_order: bool = False
-    style: Literal["editorial", "retro90", "study"] = "study"
+    style: Literal["editorial", "retro90", "study", "notebook"] = "study"
     artwork: Literal["none", "generated"] = "none"
     writing_mode: WritingMode = "original"
     study_aids: StudyAids = "none"
@@ -74,12 +90,18 @@ class PublicationRequest(BaseModel):
             self.style = "study"
         if self.style == "study" and self.artwork != "none":
             raise ValueError("Revista de estudio no genera ilustraciones.")
+        if self.style == "notebook" and (self.artwork != "none" or self.writing_mode != "original" or self.study_aids != "none"):
+            raise ValueError("El cuaderno de unidad conserva tus notas: no las reescribe, no añade apoyos ni ilustraciones.")
         for values in [self.notes, self.assets]:
             if len({v.id for v in values}) != len(values):
                 raise ValueError("Identificadores repetidos.")
         if sum(len(n.markdown) for n in self.notes) > 600_000:
             raise ValueError("Selecciona menos notas: máximo 600.000 caracteres por edición.")
-        if sum(a._pixels for a in self.assets) > 80_000_000:
+        if self.style == "notebook":
+            # The notebook stores every picture at the reader's width, so it counts them that way.
+            if sum(a.reading_pixels for a in self.assets) > NOTEBOOK_PIXELS:
+                raise ValueError("Las imágenes superan 200 megapíxeles por tomo. Prelo debería haber partido el cuaderno; vuelve a crearlo.")
+        elif sum(a._pixels for a in self.assets) > 80_000_000:
             raise ValueError("Los adjuntos superan 80 megapíxeles por edición. Selecciona menos imágenes.")
         if sum(len(a.data) for a in self.assets) > 32_000_000:
             raise ValueError("Los adjuntos superan el límite de 32 MB.")
@@ -130,6 +152,56 @@ class WrittenPart(BaseModel):
     aids: str = Field(max_length=100_000)
 
 
+class GlossaryEntry(BaseModel):
+    term: str = Field(min_length=1, max_length=120)
+    definition: str = Field(min_length=1, max_length=600)
+    source_ids: list[str] = Field(min_length=1, max_length=20)
+
+
+class BlockFrame(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    intro: str = Field(max_length=1500)
+    key_points: list[str] = Field(default_factory=list, max_length=15)
+
+
+class StudyFrame(BaseModel):
+    """What the AI adds around a Cuaderno de unidad; the notes themselves are never rewritten."""
+    presentation: str = Field(max_length=4000)
+    blocks: list[BlockFrame] = Field(max_length=100)
+    glossary: list[GlossaryEntry] = Field(default_factory=list, max_length=400)
+
+
+class StudyTerm(BaseModel):
+    term: str = Field(min_length=1, max_length=120)
+    definition: str = Field(min_length=1, max_length=600)
+
+
+class NoteStudy(BaseModel):
+    source_id: str
+    key_points: list[str] = Field(max_length=8)
+    terms: list[StudyTerm] = Field(max_length=12)
+
+
+class StudyNotes(BaseModel):
+    """AI reading of a part of the unit: what to keep from each note it received."""
+    notes: list[NoteStudy] = Field(max_length=100)
+
+
+class FrameBlockDraft(BaseModel):
+    title: str = Field(max_length=160)
+    intro: str = Field(max_length=1500)
+    key_points: list[str] = Field(max_length=12)
+    order: list[str] = Field(max_length=100)
+
+
+class FrameDraft(BaseModel):
+    """AI frame of a whole unit, written from the key points of its notes."""
+    title: str = Field(max_length=160)
+    subtitle: str = Field(max_length=240)
+    presentation: str = Field(max_length=4000)
+    blocks: list[FrameBlockDraft] = Field(max_length=100)
+
+
 class EditorialPlan(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     subtitle: str = Field(max_length=240)
@@ -137,6 +209,7 @@ class EditorialPlan(BaseModel):
     visuals: list[VisualBrief] = Field(default_factory=list, max_length=201)
 
     articles: list[EditedArticle] = Field(default_factory=list, max_length=100)
+    frame: StudyFrame | None = None
 
     def verify_sources(self, notes: list[Source]):
         ids = [i for c in self.chapters for i in c.source_ids]
@@ -173,6 +246,10 @@ class EditorialPlan(BaseModel):
 
     def verify_outline(self, request: PublicationRequest):
         self.verify_sources(request.notes)
+        if request.style == "notebook":
+            self.verify_blocks(request)
+        elif self.frame:
+            raise ValueError("Solo el cuaderno de unidad lleva presentación y glosario.")
         if request.preserve_order and [i for c in self.chapters for i in c.source_ids] != [n.id for n in request.notes]:
             raise ValueError("La propuesta no respeta el orden de tu selección. Reintenta la edición.")
         if request.style == "retro90" and request.artwork == "generated":
@@ -184,6 +261,28 @@ class EditorialPlan(BaseModel):
         elif self.visuals:
             raise ValueError("Se propusieron ilustraciones para una edición sin generación visual.")
         return self
+
+    def verify_blocks(self, request: PublicationRequest):
+        """A notebook reads block by block: one chapter per folder block, in the order the blocks first appear."""
+        blocks = {}
+        for n in request.notes:
+            blocks.setdefault(n.block, []).append(n.id)
+        if [c.title for c in self.chapters] != [display_block(b, request) for b in blocks]:
+            raise ValueError("El cuaderno debe seguir los bloques de la unidad, en su orden.")
+        for chapter, ids in zip(self.chapters, blocks.values()):
+            if sorted(chapter.source_ids) != sorted(ids):
+                raise ValueError(f"Cada nota debe quedarse en su bloque («{chapter.title}»).")
+        if self.frame and [b.title for b in self.frame.blocks] != [c.title for c in self.chapters]:
+            raise ValueError("La presentación debe acompañar a cada bloque del cuaderno.")
+        known = {n.id for n in request.notes}
+        if self.frame and any(not set(e.source_ids) <= known for e in self.frame.glossary):
+            raise ValueError("Una entrada del glosario remite a una nota que no está en el cuaderno.")
+        return self
+
+
+def display_block(block: str, request: PublicationRequest) -> str:
+    """Notes outside any subfolder form a block named after the unit."""
+    return block or request.title.strip() or "Unidad"
 
 
 class Highlight(BaseModel):

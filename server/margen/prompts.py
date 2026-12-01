@@ -100,6 +100,32 @@ Recibes el plan del número, el artículo al que pertenece el fragmento y el tex
 - Si missing existe, en tu respuesta anterior faltaban esos elementos de la fuente: incorpóralos donde corresponda."""
 
 
+STUDY_TASK = """# Tarea: fichas de estudio de un cuaderno de unidad
+Recibes notes: notas de una unidad de estudio, o partes de notas largas (part de parts). Para cada nota recibida devuelve en notes una entrada con su source_id:
+- key_points: entre 2 y 5 ideas que hay que retener de esa parte, una frase cada una (menos de 220 caracteres), con los valores y comandos exactos de la nota cuando sean la clave. Si la parte no aporta ideas (un índice, un enunciado sin explicación), devuelve [].
+- terms: los conceptos técnicos que la parte define o explica (entre 0 y 8), con term tal como aparece en la nota y definition en 1 o 2 frases construidas solo con lo que dice la nota.
+- Si la nota es un cuestionario resuelto, recoge el concepto que explica cada respuesta, no las preguntas ni la letra correcta.
+- Escribe en el idioma del cuaderno (language).
+- Si previous_error existe, tu respuesta anterior fue rechazada por ese motivo: corrígelo."""
+
+FRAME_TASK = """# Tarea: presentación de un cuaderno de unidad
+Recibes el título del cuaderno y sus bloques, cada uno con sus notas y los puntos clave extraídos de cada nota. Las notas se publican tal cual; tú escribes solo lo que las rodea:
+- title: título claro del cuaderno, de menos de 70 caracteres. subtitle: una frase sobre lo que se domina al terminarlo.
+- presentation: 2 o 3 párrafos separados por una línea en blanco: qué cubre la unidad, cómo se organizan sus bloques y por dónde conviene empezar. Sin títulos ni listas.
+- blocks: uno por cada bloque recibido, en el mismo orden y con el mismo title. intro: entre 2 y 4 frases que sitúen el bloque y digan qué se aprende en él. key_points: entre 3 y 8 ideas esenciales del bloque, una frase cada una, sintetizadas a partir de los puntos clave de sus notas. order: los ids de las notas del bloque.
+- Si reorder=false, order repite el orden recibido. Si reorder=true, ordena las notas del bloque en la secuencia de estudio más útil (de lo general a lo particular, la teoría antes que los ejercicios). Nunca muevas una nota a otro bloque.
+- Usa solo la información de los puntos clave recibidos.
+- Si previous_error existe, tu propuesta anterior fue rechazada por ese motivo: corrígelo."""
+
+
+def study_instructions(request: PublicationRequest) -> str:
+    return "\n\n".join([ROLE, LANGUAGE[request.language], STUDY_TASK])
+
+
+def frame_instructions(request: PublicationRequest) -> str:
+    return "\n\n".join([ROLE, LANGUAGE[request.language], FRAME_TASK])
+
+
 def outline_instructions(request: PublicationRequest) -> str:
     parts = [ROLE, LANGUAGE[request.language], OUTLINE_TASK]
     if request.style == "retro90" and request.artwork == "generated":

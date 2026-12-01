@@ -1,30 +1,30 @@
 {
-  "version": "1.0.2",
-  "product_sha256": "20223bdf7d67b5c4a86145485b809fdafa1d215426815de449653d440acddec4",
+  "version": "1.1.0",
+  "product_sha256": "2a49fbe2bb19be2b5451968b103af3841e81b02330ddcc92fb7a9e37c46dad7a",
   "checks": {
     "clean_mac_install": {
-      "status": "passed",
-      "date": "2026-10-29",
-      "summary": "El propietario confirma que realizó la instalación del paquete en otro Mac limpio con 1.0.2 y que se superó.",
-      "confirmed_by": "owner"
+      "status": "waived",
+      "date": "2026-12-01",
+      "summary": "El propietario dispensa expresamente la instalación de 1.1.0 en otro Mac limpio para publicarla y probarla después. Los instaladores no cambian respecto a 1.0.2. No se certifica esa prueba para esta versión.",
+      "approved_by": "owner"
     },
     "obsidian_upgrade": {
-      "status": "passed",
-      "date": "2026-10-29",
-      "summary": "El propietario confirma que realizó la actualización 1.0.1 → 1.0.2 en Obsidian real con 1.0.2 y que se superó.",
-      "confirmed_by": "owner"
+      "status": "waived",
+      "date": "2026-12-01",
+      "summary": "El propietario dispensa expresamente la actualización 1.0.2 → 1.1.0 en Obsidian real para hacerla tras publicar. Pruebas automáticas del plugin y del borrador del cuaderno; no certifican la actualización.",
+      "approved_by": "owner"
     },
     "usb_roundtrip": {
-      "status": "passed",
-      "date": "2026-10-29",
-      "summary": "El propietario confirma que realizó la ida y vuelta USB con Kobo físico con 1.0.2 y que se superó.",
-      "confirmed_by": "owner"
+      "status": "waived",
+      "date": "2026-12-01",
+      "summary": "El propietario dispensa expresamente la ida y vuelta USB con Kobo físico para 1.1.0. La copia USB y la importación de subrayados no cambian; el cuaderno de unidad conserva las anclas de nota y bloque. No se certifica una prueba física de esta versión.",
+      "approved_by": "owner"
     },
     "backup_recovery": {
-      "status": "passed",
-      "date": "2026-10-29",
-      "summary": "El propietario confirma que realizó la recuperación de biblioteca con 1.0.2 y que se superó.",
-      "confirmed_by": "owner"
+      "status": "waived",
+      "date": "2026-12-01",
+      "summary": "El propietario dispensa expresamente la recuperación de biblioteca para 1.1.0. El formato de la biblioteca y de las copias no cambia; las fichas pueden llevar plan.frame, que las versiones anteriores ignoran. No se certifica una recuperación de esta versión.",
+      "approved_by": "owner"
     }
   }
 }

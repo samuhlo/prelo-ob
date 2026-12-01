@@ -97,6 +97,7 @@ Ajustes opcionales de `service.env` en Application Support/Prelo para el instala
 | `AI_CONCURRENCY` | Llamadas simultáneas (4 por defecto; con 4, una edición de 13 notas tardó la mitad que con 2). |
 | `AI_IMAGE_CONCURRENCY` | Ilustraciones de Revista 90's a la vez (3 por defecto). El puente no supera `AI_CONCURRENCY` procesos de Codex. |
 | `AI_CHUNK_CHARS`, `AI_TIMEOUT` | Tamaño de cada parte y segundos por llamada. |
+| `AI_STUDY_CHARS` | Caracteres que lee cada llamada al preparar el marco de un cuaderno de unidad (60.000 por defecto). Sus dos etapas admiten `AI_MODEL_STUDY`/`AI_EFFORT_STUDY` (lectura de las notas) y `AI_MODEL_FRAME`/`AI_EFFORT_FRAME` (presentación). |
 
 Con Codex, la configuración recomendada es `AI_MODEL=gpt-6.1-sol`, con `AI_EFFORT_PLAN=high` para el plan y `AI_EFFORT_WRITE=medium` para la redacción.
 
@@ -159,7 +160,7 @@ Este procedimiento corresponde al instalador público (`prelo`). Las instalacion
 
 Desde una versión anterior a 0.11, instala esta candidata con el paquete completo/BRAT o con copia manual del plugin y Obsidian cerrado: la versión antigua todavía no incorpora la nueva recuperación del autoactualizador. Actualiza también el conector USB antes de solicitar retiradas; las órdenes anteriores sin un lector identificado quedan pendientes de revisión, no se ejecutan por su cuenta.
 
-Los adjuntos admiten hasta 20 megapíxeles y 20.000 píxeles por lado, con 80 megapíxeles por edición, además del límite de bytes. La cuota de biblioteca controla EPUB e imágenes; catálogo/procedencia, copias privadas del instalador y archivos nativos del Mac tienen un alcance distinto. Conserva espacio libre para las copias y la recuperación.
+Los adjuntos admiten hasta 20 megapíxeles y 20.000 píxeles por lado, con 80 megapíxeles por edición, además del límite de bytes. El cuaderno de unidad reduce cada imagen a 1264 px de ancho y cuenta los megapíxeles así, con 200 por tomo. La cuota de biblioteca controla EPUB e imágenes; catálogo/procedencia, copias privadas del instalador y archivos nativos del Mac tienen un alcance distinto. Conserva espacio libre para las copias y la recuperación.
 
 ### Identidad del lector al actualizar a 1.0 beta
 

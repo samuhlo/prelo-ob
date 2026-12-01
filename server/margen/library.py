@@ -1,6 +1,7 @@
 """Shared catalogue, source identities, delivery receipts and bounded binary storage."""
 import hashlib
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -11,10 +12,28 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 LOCK = threading.RLock()
+# The USB connector reports every few seconds. Storing each report rewrote the database and its
+# journal about 15,000 times a day (0.8 GB of SSD writes): a changed status is stored at once,
+# an unchanged one only when the stored heartbeat is this old. Fresher heartbeats live in memory.
+HEARTBEAT_STORE_SECONDS = 600
+HEARTBEATS = {}
+# Database files whose schema this process already prepared, by path: (device, inode, schema counter).
+PREPARED = {}
+# Parsed manifests by path: ((mtime, size, inode), summary without note text, or None if damaged).
+# Polls read the whole catalogue every few seconds; a manifest is parsed again only when it changes.
+SUMMARIES = {}
 
 
 def now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def age(stamp):
+    """Seconds since an ISO timestamp; a missing or malformed one counts as infinitely old."""
+    try:
+        return (datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds()
+    except (TypeError, ValueError):
+        return float("inf")
 
 
 def edition(value):
@@ -27,49 +46,19 @@ def edition(value):
 def database(root):
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
+    path = root / ".library.sqlite"
     with LOCK:
-        db = sqlite3.connect(root / ".library.sqlite", timeout=20)
+        db = sqlite3.connect(path, timeout=20)
         db.row_factory = sqlite3.Row
-        db.executescript("""
-            CREATE TABLE IF NOT EXISTS editions (
-                id TEXT PRIMARY KEY, pinned INTEGER NOT NULL DEFAULT 0,
-                delivery TEXT NOT NULL DEFAULT 'none', queued_at TEXT,
-                delivered_at TEXT, device TEXT, checksum TEXT, archived_at TEXT
-            );
-            CREATE TABLE IF NOT EXISTS sources (
-                id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, hash TEXT, updated_at TEXT
-            );
-            CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS events (
-                id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS annotations (
-                key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS drafts (
-                id TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS kobo_commands (
-                id TEXT PRIMARY KEY, kind TEXT NOT NULL, path TEXT NOT NULL, title TEXT NOT NULL,
-                sha256 TEXT, state TEXT NOT NULL, message TEXT, created_at TEXT NOT NULL, done_at TEXT
-            );
-        """)
-        # Additive command-protocol migration: historical identities and records remain intact.
-        db.execute("""CREATE TABLE IF NOT EXISTS kobo_command_targets (
-            id TEXT PRIMARY KEY, device TEXT NOT NULL, claim_token TEXT
-        )""")
-        db.execute("""UPDATE kobo_commands SET state='failed', message=?, done_at=?
-            WHERE state='pending' AND id NOT IN (SELECT id FROM kobo_command_targets)""",
-            ("Orden anterior sin lector identificado. Vuelve a solicitarla tras conectar el Kobo.", now()))
-        # The old hash included firmware (or a mount path). It cannot prove a serial.
-        # Retain the original target and payload; require a fresh explicit request.
-        legacy = [r[0] for r in db.execute("SELECT id,device FROM kobo_command_targets")
-                  if re.fullmatch(r"[a-f0-9]{20}", r[1])]
-        db.executemany("""UPDATE kobo_commands SET state='failed',message=?,done_at=?
-            WHERE id=? AND state IN ('pending','executing')""",
-            [("Identidad antigua del lector no verificable. Vuelve a solicitar el cambio tras conectar el Kobo.", now(), identity)
-             for identity in legacy])
-        db.commit()
+        # The schema and its migrations run once per database file, not on every request.
+        # A replaced file (a restore, a deleted catalogue) is prepared again. Linux reuses a freed
+        # inode at once, so the identity also carries SQLite's schema counter: 0 in a new file.
+        def identity():
+            stat = path.stat()
+            return stat.st_dev, stat.st_ino, db.execute("PRAGMA schema_version").fetchone()[0]
+        if PREPARED.get(str(path.resolve())) != identity():
+            prepare(db)
+            PREPARED[str(path.resolve())] = identity()
         try:
             yield db
             db.commit()
@@ -80,40 +69,140 @@ def database(root):
             db.close()
 
 
+def prepare(db):
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS editions (
+            id TEXT PRIMARY KEY, pinned INTEGER NOT NULL DEFAULT 0,
+            delivery TEXT NOT NULL DEFAULT 'none', queued_at TEXT,
+            delivered_at TEXT, device TEXT, checksum TEXT, archived_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS sources (
+            id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, hash TEXT, updated_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS events (
+            id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS annotations (
+            key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS drafts (
+            id TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS kobo_commands (
+            id TEXT PRIMARY KEY, kind TEXT NOT NULL, path TEXT NOT NULL, title TEXT NOT NULL,
+            sha256 TEXT, state TEXT NOT NULL, message TEXT, created_at TEXT NOT NULL, done_at TEXT
+        );
+    """)
+    # Additive command-protocol migration: historical identities and records remain intact.
+    db.execute("""CREATE TABLE IF NOT EXISTS kobo_command_targets (
+        id TEXT PRIMARY KEY, device TEXT NOT NULL, claim_token TEXT
+    )""")
+    db.execute("""UPDATE kobo_commands SET state='failed', message=?, done_at=?
+        WHERE state='pending' AND id NOT IN (SELECT id FROM kobo_command_targets)""",
+        ("Orden anterior sin lector identificado. Vuelve a solicitarla tras conectar el Kobo.", now()))
+    # The old hash included firmware (or a mount path). It cannot prove a serial.
+    # Retain the original target and payload; require a fresh explicit request.
+    legacy = [r[0] for r in db.execute("SELECT id,device FROM kobo_command_targets")
+              if re.fullmatch(r"[a-f0-9]{20}", r[1])]
+    db.executemany("""UPDATE kobo_commands SET state='failed',message=?,done_at=?
+        WHERE id=? AND state IN ('pending','executing')""",
+        [("Identidad antigua del lector no verificable. Vuelve a solicitar el cambio tras conectar el Kobo.", now(), identity)
+         for identity in legacy])
+    db.commit()
+
+
+def load_manifest(path):
+    """A validated manifest, note text included. Raises ValueError when it is damaged."""
+    try:
+        record = json.loads(path.read_text())
+        identity = edition(record["id"])
+        if identity != path.parent.name or record["filename"] != f"margen-{identity}.epub":
+            raise ValueError()
+        datetime.fromisoformat(record["created_at"])
+        for field in ("title", "subtitle"):
+            if not isinstance(record[field], str):
+                raise ValueError()
+        if not isinstance(record["sources"], list):
+            raise ValueError()
+        for source in record["sources"]:
+            for field in ("id", "path", "title", "sha256", "href", "text"):
+                if not isinstance(source[field], str):
+                    raise ValueError()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        raise ValueError("Ficha de edición dañada.") from None
+    return record
+
+
+def summary(path):
+    """The manifest without note text, parsed again only when the file changes."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    signature = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    cached = SUMMARIES.get(path)
+    if cached and cached[0] == signature:
+        return cached[1]
+    try:
+        record = load_manifest(path)
+        record["sources"] = [{k: v for k, v in s.items() if k != "text"} for s in record["sources"]]
+    except ValueError:
+        record = None
+    SUMMARIES[path] = (signature, record)
+    return record
+
+
 def records(root, issues=None):
+    """Editions with their library state. Source text stays out: `Catalogue` reads it when needed."""
+    root = Path(root)
+    found = []
+    for path in root.glob("*/manifest.json"):
+        if path.parent.name.startswith("."):
+            continue
+        record = summary(path)
+        if record is None:
+            if issues is not None:
+                issues.append({"edition": path.parent.name, "kind": "invalid_manifest"})
+            continue
+        found.append(record)
     with database(root) as db:
-        result = []
-        for path in Path(root).glob("*/manifest.json"):
-            if path.parent.name.startswith("."):
+        states = {r["id"]: dict(r) for r in db.execute("SELECT * FROM editions")}
+        for record in found:
+            if record["id"] in states:
                 continue
-            try:
-                record = json.loads(path.read_text())
-                identity = edition(record["id"])
-                if identity != path.parent.name or record["filename"] != f"margen-{identity}.epub":
-                    raise ValueError()
-                datetime.fromisoformat(record["created_at"])
-                for field in ("title", "subtitle"):
-                    if not isinstance(record[field], str):
-                        raise ValueError()
-                if not isinstance(record["sources"], list):
-                    raise ValueError()
-                for source in record["sources"]:
-                    for field in ("id", "path", "title", "sha256", "href", "text"):
-                        if not isinstance(source[field], str):
-                            raise ValueError()
-            except (OSError, ValueError, KeyError, TypeError, AttributeError):
-                if issues is not None:
-                    issues.append({"edition": path.parent.name, "kind": "invalid_manifest"})
-                continue
+            # Adopt an edition the catalogue does not know yet, with its source identities.
             db.execute("INSERT OR IGNORE INTO editions(id) VALUES (?)", (record["id"],))
-            state = dict(db.execute("SELECT * FROM editions WHERE id=?", (record["id"],)).fetchone())
-            book = path.parent / record["filename"]
-            record.update(state, available=book.is_file(), bytes=book.stat().st_size if book.is_file() else 0)
             for source in record["sources"]:
                 db.execute("INSERT OR IGNORE INTO sources VALUES (?,?,?,?)",
                            (source["id"], source["path"], source["sha256"], record["created_at"]))
-            result.append(record)
-        return sorted(result, key=lambda r: r["created_at"], reverse=True)
+            states[record["id"]] = dict(db.execute("SELECT * FROM editions WHERE id=?", (record["id"],)).fetchone())
+    result = []
+    for record in found:
+        book = root / record["id"] / record["filename"]
+        size = book.stat().st_size if book.is_file() else None
+        result.append({**record, **states[record["id"]], "available": size is not None, "bytes": size or 0})
+    return sorted(result, key=lambda r: r["created_at"], reverse=True)
+
+
+class Catalogue:
+    """Editions by id for resolving highlights. An edition's note text is read only when asked for."""
+
+    def __init__(self, root):
+        self.root = Path(root)
+        self.editions = {r["id"]: r for r in records(root)}
+        self.complete = {}
+
+    def get(self, identity, default=None):
+        if identity not in self.editions:
+            return default
+        if identity not in self.complete:
+            try:
+                sources = load_manifest(self.root / identity / "manifest.json")["sources"]
+            except ValueError:
+                return default
+            self.complete[identity] = {**self.editions[identity], "sources": sources}
+        return self.complete[identity]
 
 
 def source_ids(root, items):
@@ -200,10 +289,15 @@ def claim(root, identity, device):
 
 
 def binary_files(root):
-    root = Path(root)
-    for path in root.rglob("*"):
-        if path.is_file() and (path.suffix in {".epub", ".svg", ".jpg", ".png"} or ".art-cache" in path.parts):
-            yield path
+    """Library binaries. They all sit one folder down (editions, staging, uploads, art cache),
+    so the scan stops there instead of walking the whole volume on every library read."""
+    for folder in os.scandir(root):
+        if not folder.is_dir(follow_symlinks=False):
+            continue
+        for entry in os.scandir(folder.path):
+            if entry.is_file(follow_symlinks=False) and (
+                    folder.name == ".art-cache" or os.path.splitext(entry.name)[1] in {".epub", ".svg", ".jpg", ".png"}):
+                yield Path(entry.path)
 
 
 def storage(root):
@@ -240,15 +334,17 @@ def cleanup(root, incoming=0, protected=(), force=False, limit_bytes=None):
                     if p.is_file():
                         p.unlink()
         removed = []
+        used = storage(root)["used_bytes"]
         for record in candidates:
-            if storage(root)["used_bytes"] <= target:
+            if used <= target:
                 break
-            if record["id"] in protected or record["pinned"] or record["delivery"] in {"queued", "transferring"} or not record["available"]:
-                continue
             folder = Path(root) / record["id"]
             # Never remove manifest.json: it is required to resolve future highlights.
             for name in (record["filename"], "cover.svg"):
-                (folder / name).unlink(missing_ok=True)
+                file = folder / name
+                if file.is_file():
+                    used -= file.stat().st_size
+                    file.unlink()
             with database(root) as db:
                 db.execute("UPDATE editions SET archived_at=? WHERE id=?", (now(), record["id"]))
             removed.append(record["id"])
@@ -274,12 +370,20 @@ def set_limit(root, gigabytes):
 
 
 def device_state(root, payload=None):
+    key = str(Path(root).resolve())
     with database(root) as db:
-        if payload is not None:
-            payload = {**payload, "heartbeat_at": now()}
-            db.execute("INSERT OR REPLACE INTO settings VALUES ('device',?)", (json.dumps(payload, ensure_ascii=False),))
         row = db.execute("SELECT value FROM settings WHERE key='device'").fetchone()
-        state = json.loads(row[0]) if row else {"state": "offline", "message": "Conector USB pendiente."}
+        state = json.loads(row[0]) if row else None
+        if payload is not None:
+            HEARTBEATS[key] = now()
+            known = state is not None and {k: v for k, v in state.items() if k != "heartbeat_at"} == payload
+            if not known or age(state.get("heartbeat_at")) >= HEARTBEAT_STORE_SECONDS:
+                state = {**payload, "heartbeat_at": HEARTBEATS[key]}
+                db.execute("INSERT OR REPLACE INTO settings VALUES ('device',?)", (json.dumps(state, ensure_ascii=False),))
+        if state is None:
+            state = {"state": "offline", "message": "Conector USB pendiente."}
+        elif HEARTBEATS.get(key, "") > state.get("heartbeat_at", ""):
+            state["heartbeat_at"] = HEARTBEATS[key]
         command = db.execute("SELECT value FROM settings WHERE key='sync_request'").fetchone()
         state["request"] = command[0] if command else ""
         return state

@@ -5,16 +5,19 @@ import os
 import re
 import threading
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import httpx
 from pydantic import BaseModel, ValidationError
-from .epub import MD, clean_markdown
+from .epub import MD, clean_markdown, normalize
 from .jobs import Cancelled
-from .models import EditorialPlan, Chapter, PublicationRequest, Outline, WrittenPart, EditedArticle
-from .prompts import PROMPT_VERSION, outline_instructions, write_instructions
+from .models import (EditorialPlan, Chapter, PublicationRequest, Outline, WrittenPart, EditedArticle, display_block,
+                     StudyNotes, FrameDraft, StudyFrame, BlockFrame, GlossaryEntry)
+from .prompts import PROMPT_VERSION, outline_instructions, write_instructions, study_instructions, frame_instructions
 
 DEFAULT_SUBTITLE = {"es": "Una selección de tu biblioteca personal", "gl": "Unha selección da túa biblioteca persoal"}
+NOTEBOOK_SUBTITLE = {"es": "Cuaderno de estudio de la unidad", "gl": "Caderno de estudo da unidade"}
 # Below this total the planner reads every note in full; above it, a digest of each.
 FULL_OUTLINE_LIMIT = 60_000
 CACHE_DAYS = 30
@@ -369,8 +372,133 @@ class Status:
             self.progress(f"Redactando: {self.done} de {self.parts} partes listas.")
 
 
+def study_chars():
+    # Reading for key points returns little text, so each call can read more than a rewrite.
+    return int(os.getenv("AI_STUDY_CHARS", "60000"))
+
+
+def study_parts(request: PublicationRequest):
+    """The unit as calls of at most study_chars(): short notes travel together, long ones in parts."""
+    limit, calls, current, size = study_chars(), [], [], 0
+    for note in request.notes:
+        parts = split_markdown(body_of(note.markdown), limit)
+        for number, part in enumerate(parts, 1):
+            if current and size + len(part) > limit:
+                calls.append(current)
+                current, size = [], 0
+            current.append({"id": note.id, "title": note.title, "block": display_block(note.block, request),
+                            "part": number, "parts": len(parts), "markdown": part})
+            size += len(part)
+    return calls + [current] if current else calls
+
+
+def read_part(request, cache, notes, cancelled):
+    """Key points and defined terms of every note in one call, retried once with the reason it was rejected."""
+    instructions, schema = study_instructions(request), strict_schema(StudyNotes)
+    payload = {"unit": request.title, "language": request.language, "notes": notes}
+    known, error = {n["id"] for n in notes}, None
+    for _ in range(2):
+        if cancelled():
+            raise Cancelled()
+        attempt = {**payload, "previous_error": str(error)} if error else payload
+        try:
+            result = StudyNotes.model_validate(cache.call("study", instructions, attempt, schema))
+            ids = [n.source_id for n in result.notes]
+            if len(ids) != len(set(ids)) or not set(ids) <= known:
+                raise ValueError("Devuelve como mucho una entrada por cada nota recibida, con su source_id.")
+            return result
+        except (ValidationError, ValueError) as exc:
+            cache.forget("study", instructions, attempt, schema)
+            error = exc.errors()[0]["msg"] if isinstance(exc, ValidationError) else exc
+    raise ValueError(f"La IA no pudo leer una parte de la unidad: {error}")
+
+
+def glossary_key(term: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", normalize(term)) if not unicodedata.combining(c))
+
+
+def make_frame(request, plan, points, cache):
+    """Presentation, block intros and key points from what each note teaches; the order only moves without a study route."""
+    titles = {n.id: n.title for n in request.notes}
+    payload = {"title": plan.title, "language": request.language, "reorder": not request.preserve_order,
+               "blocks": [{"title": c.title, "notes": [{"id": i, "title": titles[i], "key_points": points[i]} for i in c.source_ids]}
+                          for c in plan.chapters]}
+    instructions, schema = frame_instructions(request), strict_schema(FrameDraft)
+    error = None
+    for _ in range(2):
+        attempt = {**payload, "previous_error": str(error)} if error else payload
+        try:
+            draft = FrameDraft.model_validate(cache.call("frame", instructions, attempt, schema))
+            if len(draft.blocks) != len(plan.chapters):
+                raise ValueError("Devuelve un bloque por cada bloque recibido, en el mismo orden.")
+            for block, chapter in zip(draft.blocks, plan.chapters):
+                # Blocks pair by position: their names come from the folders, whatever the AI wrote.
+                block.title = chapter.title
+                if request.preserve_order:
+                    block.order = list(chapter.source_ids)
+                elif sorted(block.order) != sorted(chapter.source_ids):
+                    raise ValueError(f"El orden del bloque «{chapter.title}» debe incluir sus notas, sin moverlas a otro bloque.")
+            return draft
+        except (ValidationError, ValueError) as exc:
+            cache.forget("frame", instructions, attempt, schema)
+            error = exc.errors()[0]["msg"] if isinstance(exc, ValidationError) else exc
+    raise ValueError(f"La IA no preparó la presentación del cuaderno: {error}")
+
+
+def plan_notebook(request: PublicationRequest, cache_dir, progress, cancelled) -> EditorialPlan:
+    """Cuaderno de unidad: one chapter per folder block. With AI, a frame around the notes, which stay as written."""
+    blocks = {}
+    for note in request.notes:
+        blocks.setdefault(display_block(note.block, request), []).append(note.id)
+    plan = EditorialPlan(title=request.title.strip() or "Cuaderno de estudio", subtitle=NOTEBOOK_SUBTITLE[request.language],
+                         chapters=[Chapter(title=title, source_ids=ids) for title, ids in blocks.items()])
+    if not request.use_ai:
+        return plan.verify_visuals(request)
+    if not ai_available():
+        raise ValueError("Activa un proveedor de IA en el servidor para usar esta opción.")
+    cache, calls = Cache(cache_dir), study_parts(request)
+    points = {n.id: [] for n in request.notes}
+    glossary = {}
+    done = 0
+    progress(f"Leyendo la unidad: 0 de {len(calls)} partes.")
+    with ThreadPoolExecutor(max_workers=concurrency(), thread_name_prefix="margen-ai") as pool:
+        futures = [pool.submit(read_part, request, cache, notes, cancelled) for notes in calls]
+        try:
+            for future in futures:
+                for study in future.result().notes:
+                    for point in study.key_points:
+                        if point.strip() and normalize(point) not in map(normalize, points[study.source_id]):
+                            points[study.source_id].append(point.strip())
+                    for term in study.terms:
+                        entry = glossary.setdefault(glossary_key(term.term), GlossaryEntry(
+                            term=term.term.strip(), definition=term.definition.strip(), source_ids=[study.source_id]))
+                        if study.source_id not in entry.source_ids and len(entry.source_ids) < 20:
+                            entry.source_ids.append(study.source_id)
+                done += 1
+                progress(f"Leyendo la unidad: {done} de {len(calls)} partes.")
+        except BaseException:
+            for future in futures:
+                future.cancel()
+            raise
+    progress("Preparando la presentación, las entradillas y los puntos clave.")
+    draft = make_frame(request, plan, points, cache)
+    order = {n.id: i for i, n in enumerate(request.notes)}
+    for entry in glossary.values():
+        entry.source_ids.sort(key=order.get)
+    plan.title = request.title.strip() or draft.title.strip() or plan.title
+    plan.subtitle = draft.subtitle.strip() or plan.subtitle
+    plan.chapters = [Chapter(title=c.title, source_ids=b.order) for c, b in zip(plan.chapters, draft.blocks)]
+    plan.frame = StudyFrame(presentation=draft.presentation,
+                            blocks=[BlockFrame(title=b.title, intro=b.intro, key_points=[p for p in b.key_points if p.strip()][:15])
+                                    for b in draft.blocks],
+                            glossary=[glossary[k] for k in sorted(glossary)][:400])
+    return plan.verify_visuals(request)
+
+
 def plan_publication(request: PublicationRequest, cache_dir: Path | None = None, progress=lambda _: None,
                      cancelled=lambda: False) -> EditorialPlan:
+    if request.style == "notebook":
+        return plan_notebook(request, cache_dir, progress, cancelled)
     if not request.use_ai and request.artwork != "generated":
         return EditorialPlan(
             title=request.title.strip() or "Lecturas en Prelo",

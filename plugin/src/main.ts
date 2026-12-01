@@ -1,16 +1,18 @@
 import {
   App, ButtonComponent, FileSystemAdapter, Modal, Notice, Plugin, PluginSettingTab,
-  requestUrl, requireApiVersion, Setting, TFile, TFolder, TAbstractFile, MarkdownView, normalizePath, addIcon, setIcon,
+  requestUrl, requireApiVersion, Setting, TFile, TFolder, TAbstractFile, MarkdownView, normalizePath, addIcon, setIcon, loadMermaid,
 } from "obsidian";
 import { promises as fs, constants as fsConstants } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { openKoboDatabase } from "./sqlite";
-import { apiErrorMessage, validateNoteSizes, appendHighlight, hash, readHighlights, ResolvedHighlight, highlightFilename, modernizeHighlightDates, safeRelative } from "./core";
+import { drawDiagram, Mermaid, mermaidBlocks } from "./diagrams";
+import { apiErrorMessage, validateNoteSizes, appendHighlight, hash, readHighlights, ResolvedHighlight, highlightFilename, modernizeHighlightDates, noteLink, safeRelative } from "./core";
 import { writingModes, studyAids, WritingMode, StudyAids, Language } from "./editorial";
 import { Composer, MARGEN_ICON, STUDIO_TYPE, StudioTab, StudioView } from "./studio";
 import { draftFromComposer, emptyComposer, parkedComposers } from "./session";
 import { addPaths, noteTitle, renamePaths } from "./selection";
+import { blockOf, imageSize, isIndex, readingPixels, studyOrder, studyRoute, volumes, volumeTitle } from "./notebook";
 import { installPluginFiles, recoverPluginUpdate, UpdateTransaction } from "./installation";
 import { validateConnection, Connection } from "./connection";
 import type { KoboPlace } from "./delivery";
@@ -46,9 +48,9 @@ type PublicationDetail = Publication & {
   sources: { id: string; title: string; path: string }[];
   artwork?: { id: string; placement: string; concept: string; caption: string }[];
 };
-type Source = { id: string; path: string; title: string; markdown: string; original_sha256: string };
+type Source = { id: string; path: string; title: string; markdown: string; original_sha256: string; block?: string };
 type Asset = { id: string; media_type: string; data: string };
-export type Draft = { id: string; title: string; intent: string; preserve_order?: boolean; style: string; paths: string[]; writing_mode?: WritingMode; study_aids?: StudyAids; language?: Language | null; use_ai?: boolean; send_to_kobo?: boolean; updated_at?: string };
+export type Draft = { id: string; title: string; intent: string; preserve_order?: boolean; style: string; paths: string[]; folder?: string; writing_mode?: WritingMode; study_aids?: StudyAids; language?: Language | null; use_ai?: boolean; send_to_kobo?: boolean; updated_at?: string };
 const DEFAULTS: Settings = {
   checkUpdates: true, serverUrl: "http://127.0.0.1:8765", token: "", koboPath: "/Volumes/KOBOeReader",
   outputFolder: "Prelo/Publicaciones", highlightsFolder: "Prelo/Subrayados",
@@ -141,6 +143,8 @@ export default class Prelo extends Plugin {
     }) });
     this.addCommand({ id: "tidy-highlights", name: "Actualizar nombres y fechas de subrayados", callback: () => void this.run(() => this.tidyHighlights()) });
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
+      if (file instanceof TFolder && !file.isRoot())
+        menu.addItem(item => item.setTitle("Crear cuaderno de estudio").setIcon("book-open-text").onClick(() => void this.startNotebook(file)));
       const notes = this.notesFrom([file]);
       if (!notes.length) return;
       const selected = notes.length === 1 && this.state.composer.paths.includes(notes[0].path);
@@ -207,6 +211,71 @@ export default class Prelo extends Plugin {
         for (const note of this.eligibleNotes()) if (file.path === "/" || note.path.startsWith(file.path + "/")) selected.set(note.path, note);
     }
     return [...selected.values()];
+  }
+  /** A folder's notes in study order: the route of its index.md when there is one, otherwise folder order. */
+  notebookNotes(folder: TFolder): { paths: string[]; routed: boolean } {
+    const inside = (path: string) => path.startsWith(folder.path + "/");
+    const linksOf = (path: string) => {
+      const file = this.app.vault.getAbstractFileByPath(path);
+      if (!(file instanceof TFile)) return [];
+      return (this.app.metadataCache.getFileCache(file)?.links ?? []).flatMap(link => {
+        const target = link.link.split("#")[0].replace(/\\$/, "");
+        if (!target) return [];
+        let destination = this.app.metadataCache.getFirstLinkpathDest(target, path);
+        // Markdown links may keep their URL encoding (%20).
+        if (!destination) { try { destination = this.app.metadataCache.getFirstLinkpathDest(decodeURIComponent(target), path); } catch { /* not encoded */ } }
+        return destination?.extension === "md" ? [destination.path] : [];
+      });
+    };
+    const index = folder.children.find(child => child instanceof TFile && isIndex(child.name));
+    const route = index ? studyRoute(index.path, linksOf, inside) : [];
+    const notes = this.eligibleNotes().filter(file => inside(file.path)).map(file => file.path);
+    return { paths: studyOrder(notes, folder.path, route), routed: route.length > 0 };
+  }
+  async startNotebook(folder: TFolder) {
+    if (this.busy) return void new Notice("Espera a que termine la operación actual.");
+    const { paths, routed } = this.notebookNotes(folder);
+    if (!paths.length) return void new Notice("Esta carpeta no tiene notas que publicar.");
+    const c = this.state.composer;
+    // A magazine in progress is kept as a draft, as when Prelo is closed.
+    if (c.paths.length && !(c.style === "notebook" && c.folder === folder.path)) await this.parkComposer(false);
+    this.changeComposer({ ...emptyComposer(), active: true, step: 2, style: "notebook", folder: folder.path, paths,
+      title: folder.name.slice(0, 160), useAI: true, preserveOrder: routed }, true);
+    await this.openStudio("compose");
+  }
+  /** One edition per volume: whole blocks while they fit the service limits. */
+  async createNotebook(c: Composer, language: Language, progress: (message: string) => void): Promise<Publication[]> {
+    const unit = c.folder ?? "";
+    const files = c.paths.map(path => this.app.vault.getAbstractFileByPath(path)).filter((f): f is TFile => f instanceof TFile);
+    if (!files.length || files.length !== c.paths.length) throw new Error("Revisa la selección: falta alguna nota en este equipo.");
+    const prepared = await this.prepare(files, Infinity);
+    const assets = new Map(prepared.assets.map(asset => [asset.id, asset]));
+    const notes = prepared.notes.map(note => ({ ...note, block: blockOf(note.path, unit) }));
+    const pixels = new Map(prepared.assets.map(asset => [asset.id, readingPixels(imageSize(Buffer.from(asset.data, "base64")))]));
+    const parts = volumes(notes.map(note => ({
+      path: note.path, block: note.block, chars: Array.from(note.markdown).length,
+      assets: [...new Set(Array.from(note.markdown.matchAll(/margen-asset:([\w-]+)/g), match => match[1]))]
+        .filter(id => assets.has(id)).map(id => ({ id, data: assets.get(id)!.data.length, pixels: pixels.get(id)! })),
+    })));
+    const byPath = new Map(notes.map(note => [note.path, note]));
+    const title = c.title.trim() || unit.split("/").pop() || "Cuaderno de estudio";
+    const published: Publication[] = [];
+    for (const [index, part] of parts.entries()) {
+      const label = parts.length > 1 ? `Tomo ${index + 1} de ${parts.length}. ` : "";
+      const ids = new Set(part.flatMap(note => note.assets.map(asset => asset.id)));
+      try {
+        published.push(await this.createPublication({
+          title: volumeTitle(title, index + 1, parts.length), style: "notebook", preserve_order: c.preserveOrder,
+          use_ai: c.useAI, language, send_to_kobo: c.sendToKobo,
+          notes: part.map(note => byPath.get(note.path)!), assets: [...ids].map(id => assets.get(id)!),
+        }, message => progress(label + message)));
+      } catch (error) {
+        // Earlier volumes are already in the library: say which one failed.
+        if (!label) throw error;
+        throw new Error(label + (error instanceof Error ? error.message : String(error)));
+      }
+    }
+    return published;
   }
   addNotes(files: TFile[], announce = true) {
     if (this.busy) { this.notifySelection(); return void new Notice("Espera a que termine la operación actual antes de cambiar la selección."); }
@@ -602,10 +671,11 @@ export default class Prelo extends Plugin {
       }
     }
   }
-  async prepare(files: TFile[]): Promise<{ notes: Source[]; assets: Asset[] }> {
+  /** `limit`: characters per edition; a notebook splits into volumes afterwards, so it passes none. */
+  async prepare(files: TFile[], limit = 600_000): Promise<{ notes: Source[]; assets: Asset[] }> {
     const idByPath = new Map<string, string>();
     const rawNotes = await Promise.all(files.map(file => this.app.vault.read(file)));
-    validateNoteSizes(rawNotes);
+    validateNoteSizes(rawNotes, limit);
     const identities = await Promise.all(files.map(async (file, index) => ({
       path: file.path, sha256: hash(rawNotes[index]),
       id: this.app.metadataCache.getFileCache(file)?.frontmatter?.margen_id || this.state.sources[file.path] || null,
@@ -619,6 +689,7 @@ export default class Prelo extends Plugin {
     const assets = new Map<string, Asset>();
     const notes: Source[] = [];
     const mime: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+    let mermaid: Mermaid | undefined, drawn = 0, undrawn = 0;
     for (const file of files) {
       const raw = await this.app.vault.read(file);
       const cache = this.app.metadataCache.getFileCache(file);
@@ -639,14 +710,27 @@ export default class Prelo extends Plugin {
         const alt = (embed.displayText || destination.basename).replace(/[\[\]\n]/g, "");
         replacements.push({ start: embed.position.start.offset, end: embed.position.end.offset, value: `![${alt}](margen-asset:${id})` });
       }
+      // A diagram that cannot be drawn stays as code: the edition is still worth reading.
+      for (const block of mermaidBlocks(raw, cache?.sections)) {
+        try {
+          const engine: Mermaid = mermaid ?? await loadMermaid();
+          mermaid = engine;
+          const png = await drawDiagram(engine, block.code, `prelo-diagram-${++drawn}`);
+          const id = hash(png);
+          assets.set(id, { id, media_type: "image/png", data: Buffer.from(png).toString("base64") });
+          replacements.push({ start: block.start, end: block.end, value: `![Esquema](margen-asset:${id})` });
+        } catch { undrawn++; }
+      }
       for (const link of cache?.links ?? []) {
-        const destination = this.app.metadataCache.getFirstLinkpathDest(link.link.split("#")[0], file.path);
+        const linked = link.link.split("#")[0];
+        // [[#Section]] points inside the same note.
+        const destination = linked ? this.app.metadataCache.getFirstLinkpathDest(linked, file.path) : file;
         if (!destination || !idByPath.has(destination.path)) continue;
         if (raw.slice(link.position.start.offset, link.position.end.offset) !== link.original)
           throw new Error(`Obsidian está actualizando «${file.basename}». Espera un momento y vuelve a publicar.`);
         const label = (link.displayText || destination.basename).replace(/[\[\]\n]/g, "");
         replacements.push({ start: link.position.start.offset, end: link.position.end.offset,
-          value: `[${label}](margen-note:${idByPath.get(destination.path)})` });
+          value: `[${label}](${noteLink(idByPath.get(destination.path)!, link.link)})` });
       }
       let markdown = raw;
       for (const replacement of replacements.sort((a, b) => b.start - a.start))
@@ -655,7 +739,8 @@ export default class Prelo extends Plugin {
       const title = noteTitle(cache?.headings?.find(h => h.level === 1)?.heading, file.basename).slice(0, 200);
       notes.push({ id: idByPath.get(file.path)!, path: file.path, title, markdown, original_sha256: hash(raw) });
     }
-    validateNoteSizes(notes.map(note => note.markdown));
+    validateNoteSizes(notes.map(note => note.markdown), limit);
+    if (undrawn) new Notice(`${undrawn} ${undrawn === 1 ? "esquema Mermaid no se pudo dibujar y va" : "esquemas Mermaid no se pudieron dibujar y van"} como código.`, 8000);
     // Persist identity with the note so moves and another computer keep its provenance.
     // Do this after resolving link offsets from the original metadata cache.
     for (const file of files) {

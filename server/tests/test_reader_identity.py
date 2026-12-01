@@ -45,6 +45,7 @@ def test_legacy_firmware_targets_are_failed_without_reassignment(tmp_path):
         db.execute('INSERT INTO kobo_commands VALUES (?,?,?,?,?,?,?,?,?)',
                    (identity, 'remove', 'book.epub', 'Book', 'a'*64, 'pending', None, '2026-01-01', None))
         db.execute('INSERT INTO kobo_command_targets(id,device) VALUES (?,?)', (identity, 'a'*20))
+    library.PREPARED.clear()  # The service restarts on the upgrade and adopts this older catalogue.
     record = kobo.listing(tmp_path)[0]
     assert record['state'] == 'failed'
     assert record['done_at']
@@ -85,6 +86,7 @@ def test_overview_exposes_command_target_and_retains_failed_warning(tmp_path):
     assert view['commands'][0]['device'] == 'A'
     with library.database(tmp_path) as db:
         db.execute('DELETE FROM kobo_command_targets WHERE id=?', (command['id'],))
+    library.PREPARED.clear()  # A command without a target only exists in an older catalogue, adopted on start.
     view = kobo.overview(tmp_path)
     assert view['commands'][0]['state'] == 'failed' and view['commands'][0]['done_at']
     library.save_inventory(tmp_path, {'device': 'B', 'books': []})

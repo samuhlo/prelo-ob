@@ -38,9 +38,9 @@ def text_lines(text, x, y, width=32, size=42, leading=None, color="#142b36", wei
 
 
 COVER_LABELS = {
-    "es": {"study": "REVISTA DE ESTUDIO", "contents": "EN ESTE CUADERNO", "section": "sección", "sections": "secciones",
+    "es": {"study": "REVISTA DE ESTUDIO", "notebook": "CUADERNO DE UNIDAD", "contents": "EN ESTE CUADERNO", "section": "sección", "sections": "secciones",
            "personal": "EDICIÓN PERSONAL", "tagline": "IDEAS · GUÍAS · LECTURAS"},
-    "gl": {"study": "REVISTA DE ESTUDO", "contents": "NESTE CADERNO", "section": "sección", "sections": "seccións",
+    "gl": {"study": "REVISTA DE ESTUDO", "notebook": "CADERNO DE UNIDADE", "contents": "NESTE CADERNO", "section": "sección", "sections": "seccións",
            "personal": "EDICIÓN PERSOAL", "tagline": "IDEAS · GUÍAS · LECTURAS"},
 }
 
@@ -64,7 +64,7 @@ def cover_svg(plan, issue_date, style, artwork=None, language="es"):
 <rect x="52" y="60" width="6" height="1140" fill="#244e59"/>
 <g font-family="sans-serif" fill="#142b36">
 <text x="80" y="110" font-size="24" font-weight="700" letter-spacing="7">PRELO</text>
-<text x="80" y="153" font-size="18" letter-spacing="3">{labels["study"]}</text>
+<text x="80" y="153" font-size="18" letter-spacing="3">{labels["notebook" if style == "notebook" else "study"]}</text>
 <path d="M80 195 H820 M80 1005 H820" stroke="#92a1a4"/>
 {title}{subtitle}
 <text x="80" y="1040" font-size="14" letter-spacing="3">{labels["contents"]}</text>
