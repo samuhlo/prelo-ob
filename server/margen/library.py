@@ -17,7 +17,7 @@ LOCK = threading.RLock()
 # an unchanged one only when the stored heartbeat is this old. Fresher heartbeats live in memory.
 HEARTBEAT_STORE_SECONDS = 600
 HEARTBEATS = {}
-# Database files whose schema this process already prepared, by path: (device, inode).
+# Database files whose schema this process already prepared, by path: (device, inode, schema counter).
 PREPARED = {}
 # Parsed manifests by path: ((mtime, size, inode), summary without note text, or None if damaged).
 # Polls read the whole catalogue every few seconds; a manifest is parsed again only when it changes.
@@ -51,11 +51,14 @@ def database(root):
         db = sqlite3.connect(path, timeout=20)
         db.row_factory = sqlite3.Row
         # The schema and its migrations run once per database file, not on every request.
-        # A replaced file (a restore, a deleted catalogue) has another inode and is prepared again.
-        identity = (path.stat().st_dev, path.stat().st_ino)
-        if PREPARED.get(str(path.resolve())) != identity:
+        # A replaced file (a restore, a deleted catalogue) is prepared again. Linux reuses a freed
+        # inode at once, so the identity also carries SQLite's schema counter: 0 in a new file.
+        def identity():
+            stat = path.stat()
+            return stat.st_dev, stat.st_ino, db.execute("PRAGMA schema_version").fetchone()[0]
+        if PREPARED.get(str(path.resolve())) != identity():
             prepare(db)
-            PREPARED[str(path.resolve())] = identity
+            PREPARED[str(path.resolve())] = identity()
         try:
             yield db
             db.commit()
