@@ -8,6 +8,9 @@
 - Los callouts de Obsidian se leen en el Kobo como recuadros con su título; los plegados aparecen abiertos, con la respuesta y la explicación en su sitio. También se ven los `==resaltados==` y los saltos `<br>` de las tablas.
 - Los esquemas Mermaid viajan como imagen, dibujados por Obsidian con el tema claro; si alguno no se puede dibujar, se incluye como código y Prelo lo avisa.
 - Los enlaces a un apartado de otra nota, o de la misma, llevan a ese apartado. El índice de las ediciones de estudio muestra los apartados de cada nota.
+- **Cuaderno de unidad.** Clic derecho en una carpeta → **Crear cuaderno de estudio** publica la unidad entera como un libro: un bloque por subcarpeta, en el orden de la ruta de su `index.md` (o de las carpetas si no lo tiene), con una página de apertura por bloque, índice de bloques, notas y apartados, e índice de figuras numeradas. Los `index.md` no se publican como artículos.
+- Con IA (activada por defecto y desactivable), el cuaderno añade una presentación de la unidad, una entrada y los puntos clave de cada bloque y un glosario que remite a las notas, todo marcado como elaborado con IA. El cuerpo de las notas no se reescribe. Sin `index.md`, la IA ordena las notas dentro de cada bloque.
+- Las imágenes del cuaderno se reducen al ancho del Kobo (1264 px) y cuentan así para el límite, de 200 megapíxeles por tomo. Una unidad que supera 600.000 caracteres, 100 notas, 200 imágenes o 32 MB de imágenes se divide en tomos («· I», «· II») por bloques completos.
 
 ## 1.0.3 — Beta
 

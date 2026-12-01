@@ -102,12 +102,12 @@ export function apiErrorMessage(status: number, detail: unknown): string {
   return `El servicio respondió ${status}.`;
 }
 
-export function validateNoteSizes(texts: string[]): void {
+export function validateNoteSizes(texts: string[], limit = 600_000): void {
   const sizes = texts.map(text => Array.from(text).length);
   if (sizes.some(size => size > 200_000))
     throw new Error("Una nota supera los 200.000 caracteres. Divídela en varias notas para publicarla.");
   const total = sizes.reduce((sum, size) => sum + size, 0);
-  if (total > 600_000)
+  if (total > limit)
     throw new Error(`La selección tiene ${total.toLocaleString("es-ES")} caracteres; el máximo por edición es 600.000. Reduce la selección o divídela en varios números.`);
 }
 

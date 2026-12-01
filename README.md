@@ -61,6 +61,8 @@ La sincronización con el Kobo es por USB. El cable forma parte del ritmo del pr
   <img src="docs/imagenes/estilo.png" alt="Paso 2 de Prelo: tarjetas de Revista de estudio y Revista 90's, con Revista 90's seleccionada" width="820" />
 </p>
 
+**¿Una unidad entera?** Clic derecho en su carpeta → **Crear cuaderno de estudio**. Prelo la publica como un libro de estudio: un bloque por subcarpeta en el orden de la ruta de su `index.md`, índice con bloques, notas y apartados, e índice de figuras. Con IA, añade una presentación, los puntos clave de cada bloque y un glosario, sin reescribir tus notas.
+
 **3. Conecta el Kobo al Mac.** Acepta **Conectar** en su pantalla. El conector importa los subrayados, copia la cola, verifica los archivos y expulsa el lector. Desde la pestaña **Kobo** ves qué hay pendiente y qué llevas leído, y puedes pedir cambios desde cualquier equipo.
 
 <p align="center">
@@ -105,6 +107,7 @@ Generar una Revista 90's consume la cuota de tu Codex: con N notas se crean N + 
 | **Vista en Obsidian** | Selección, biblioteca, borradores y cola en una pestaña propia. Los borradores guardan también la redacción, los apoyos y las preferencias de IA y envío. |
 | **EPUB 3** | Portada, índice con los apartados de cada nota, imágenes locales, tablas, código, callouts de Obsidian y esquemas Mermaid convertidos en imagen. Ediciones independientes e identidades estables para conservar la procedencia. |
 | **Dos estilos** | **Revista de estudio**, sin IA por defecto. **Revista 90's**, con portada general y una carátula retro por nota mediante Codex. |
+| **Cuaderno de unidad** | Una carpeta entera como libro de estudio: bloques por subcarpeta, ruta de `index.md`, índice de figuras e imágenes al ancho del Kobo. Opcionalmente, presentación, puntos clave y glosario con IA sin tocar tus notas. Se divide en tomos si no cabe en una edición. |
 | **Redacción** | Notas originales (por defecto), revista narrativa, explicación sencilla, paso a paso o repaso rápido. El modo original conserva el cuerpo; los demás adaptan solo el EPUB, se identifican como adaptación con IA y no modifican el vault. Repaso rápido condensa y omite detalles. |
 | **Apoyos con IA** | Esquemas y tablas, preguntas con respuestas o un kit completo, en Markdown legible sin conexión. Compatibles con ambos estilos. |
 | **Instrucciones extra** | Pide, por ejemplo, que cada tema vaya seguido de su examen resuelto. Activan IA aunque el texto se conserve original. Puedes bloquear el orden exacto de la selección; ese bloqueo prevalece sobre cualquier reorganización. |
