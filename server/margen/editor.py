@@ -429,9 +429,11 @@ def make_frame(request, plan, points, cache):
         attempt = {**payload, "previous_error": str(error)} if error else payload
         try:
             draft = FrameDraft.model_validate(cache.call("frame", instructions, attempt, schema))
-            if [b.title for b in draft.blocks] != [c.title for c in plan.chapters]:
-                raise ValueError("Devuelve un bloque por cada bloque recibido, en el mismo orden y con el mismo título.")
+            if len(draft.blocks) != len(plan.chapters):
+                raise ValueError("Devuelve un bloque por cada bloque recibido, en el mismo orden.")
             for block, chapter in zip(draft.blocks, plan.chapters):
+                # Blocks pair by position: their names come from the folders, whatever the AI wrote.
+                block.title = chapter.title
                 if request.preserve_order:
                     block.order = list(chapter.source_ids)
                 elif sorted(block.order) != sorted(chapter.source_ids):

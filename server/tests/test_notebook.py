@@ -249,3 +249,17 @@ def test_notebook_pictures_keep_their_kind_and_webp_becomes_png(client):
     assert stored["w.png"].size == (300, 200)
     assert stored["t.png"].size == (1264, 316) and stored["t.png"].mode == "RGBA"
     assert stored["j.jpg"].size == (1264, 632)
+
+
+def test_a_block_title_retouched_by_the_ai_keeps_the_folder_name(client, monkeypatch):
+    monkeypatch.setattr(editor, "ai_available", lambda: True)
+    def complete(stage, instructions, payload, schema):
+        if stage == "study":
+            return {"notes": [{"source_id": n["id"], "key_points": ["Punto."], "terms": []} for n in payload["notes"]]}
+        return {"title": "T", "subtitle": "S", "presentation": "P", "blocks": [
+            {"title": b["title"].replace("Resúmenes", "Resumenes"), "intro": "Entrada.", "key_points": ["Clave."],
+             "order": [n["id"] for n in b["notes"]]} for b in payload["blocks"]]}
+    monkeypatch.setattr(editor, "complete", complete)
+    _, epub = publish(client, use_ai=True)
+    assert text(page(epub, "bloque-1.xhtml").xpath("//x:h1", namespaces=X)[0]) == "Resúmenes"
+    assert "Entrada." in text(page(epub, "bloque-1.xhtml"))

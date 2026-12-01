@@ -263,11 +263,17 @@ export default class Prelo extends Plugin {
     for (const [index, part] of parts.entries()) {
       const label = parts.length > 1 ? `Tomo ${index + 1} de ${parts.length}. ` : "";
       const ids = new Set(part.flatMap(note => note.assets.map(asset => asset.id)));
-      published.push(await this.createPublication({
-        title: volumeTitle(title, index + 1, parts.length), style: "notebook", preserve_order: c.preserveOrder,
-        use_ai: c.useAI, language, send_to_kobo: c.sendToKobo,
-        notes: part.map(note => byPath.get(note.path)!), assets: [...ids].map(id => assets.get(id)!),
-      }, message => progress(label + message)));
+      try {
+        published.push(await this.createPublication({
+          title: volumeTitle(title, index + 1, parts.length), style: "notebook", preserve_order: c.preserveOrder,
+          use_ai: c.useAI, language, send_to_kobo: c.sendToKobo,
+          notes: part.map(note => byPath.get(note.path)!), assets: [...ids].map(id => assets.get(id)!),
+        }, message => progress(label + message)));
+      } catch (error) {
+        // Earlier volumes are already in the library: say which one failed.
+        if (!label) throw error;
+        throw new Error(label + (error instanceof Error ? error.message : String(error)));
+      }
     }
     return published;
   }
