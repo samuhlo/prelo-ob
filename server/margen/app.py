@@ -251,8 +251,8 @@ def artwork_image(edition_id: str, artwork_id: str):
 
 @app.post("/v1/highlights/resolve", dependencies=[Depends(auth)])
 def resolve_highlights(request: HighlightsRequest):
-    records = {r["id"]: r for r in library.records(data_root())}
-    return {"highlights": [resolve(h, records) for h in request.highlights]}
+    catalogue = library.Catalogue(data_root())
+    return {"highlights": [resolve(h, catalogue) for h in request.highlights]}
 
 
 class SourceIdentity(BaseModel):
