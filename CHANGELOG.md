@@ -5,6 +5,9 @@
 - El servicio prepara su base de datos una sola vez y lee cada ficha de edición solo cuando cambia; consultar la biblioteca ya no escribe en disco. Con 200 ediciones, cada consulta de Obsidian pasa de 56 a 7 ms.
 - La limpieza de la biblioteca mide el espacio una vez en lugar de recorrer el volumen por cada edición, y la pestaña Kobo cuenta los subrayados sin leerlos todos.
 - Prelo deja de consultar al Mac mientras su pestaña no está a la vista y se pone al día al volver a ella.
+- Los callouts de Obsidian se leen en el Kobo como recuadros con su título; los plegados aparecen abiertos, con la respuesta y la explicación en su sitio. También se ven los `==resaltados==` y los saltos `<br>` de las tablas.
+- Los esquemas Mermaid viajan como imagen, dibujados por Obsidian con el tema claro; si alguno no se puede dibujar, se incluye como código y Prelo lo avisa.
+- Los enlaces a un apartado de otra nota, o de la misma, llevan a ese apartado. El índice de las ediciones de estudio muestra los apartados de cada nota.
 
 ## 1.0.3 — Beta
 

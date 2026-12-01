@@ -40,6 +40,7 @@ plugin/src/assets.d.ts
 plugin/src/brand.ts
 plugin/src/core.ts
 plugin/src/delivery.ts
+plugin/src/diagrams.ts
 plugin/src/editorial.ts
 plugin/src/installation.ts
 plugin/src/connection.ts
@@ -53,6 +54,7 @@ plugin/src/updates.ts
 plugin/styles.css
 plugin/tests/core.test.ts
 plugin/tests/delivery.test.ts
+plugin/tests/diagrams.test.ts
 plugin/tests/distribution.test.mjs
 plugin/tests/draft-recovery.test.ts
 plugin/tests/editorial.test.ts

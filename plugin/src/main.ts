@@ -1,11 +1,12 @@
 import {
   App, ButtonComponent, FileSystemAdapter, Modal, Notice, Plugin, PluginSettingTab,
-  requestUrl, requireApiVersion, Setting, TFile, TFolder, TAbstractFile, MarkdownView, normalizePath, addIcon, setIcon,
+  requestUrl, requireApiVersion, Setting, TFile, TFolder, TAbstractFile, MarkdownView, normalizePath, addIcon, setIcon, loadMermaid,
 } from "obsidian";
 import { promises as fs, constants as fsConstants } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { openKoboDatabase } from "./sqlite";
+import { drawDiagram, Mermaid, mermaidBlocks } from "./diagrams";
 import { apiErrorMessage, validateNoteSizes, appendHighlight, hash, readHighlights, ResolvedHighlight, highlightFilename, modernizeHighlightDates, noteLink, safeRelative } from "./core";
 import { writingModes, studyAids, WritingMode, StudyAids, Language } from "./editorial";
 import { Composer, MARGEN_ICON, STUDIO_TYPE, StudioTab, StudioView } from "./studio";
@@ -619,6 +620,7 @@ export default class Prelo extends Plugin {
     const assets = new Map<string, Asset>();
     const notes: Source[] = [];
     const mime: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+    let mermaid: Mermaid | undefined, drawn = 0, undrawn = 0;
     for (const file of files) {
       const raw = await this.app.vault.read(file);
       const cache = this.app.metadataCache.getFileCache(file);
@@ -639,6 +641,17 @@ export default class Prelo extends Plugin {
         const alt = (embed.displayText || destination.basename).replace(/[\[\]\n]/g, "");
         replacements.push({ start: embed.position.start.offset, end: embed.position.end.offset, value: `![${alt}](margen-asset:${id})` });
       }
+      // A diagram that cannot be drawn stays as code: the edition is still worth reading.
+      for (const block of mermaidBlocks(raw, cache?.sections)) {
+        try {
+          const engine: Mermaid = mermaid ?? await loadMermaid();
+          mermaid = engine;
+          const png = await drawDiagram(engine, block.code, `prelo-diagram-${++drawn}`);
+          const id = hash(png);
+          assets.set(id, { id, media_type: "image/png", data: Buffer.from(png).toString("base64") });
+          replacements.push({ start: block.start, end: block.end, value: `![Esquema](margen-asset:${id})` });
+        } catch { undrawn++; }
+      }
       for (const link of cache?.links ?? []) {
         const linked = link.link.split("#")[0];
         // [[#Section]] points inside the same note.
@@ -658,6 +671,7 @@ export default class Prelo extends Plugin {
       notes.push({ id: idByPath.get(file.path)!, path: file.path, title, markdown, original_sha256: hash(raw) });
     }
     validateNoteSizes(notes.map(note => note.markdown));
+    if (undrawn) new Notice(`${undrawn} ${undrawn === 1 ? "esquema Mermaid no se pudo dibujar y va" : "esquemas Mermaid no se pudieron dibujar y van"} como código.`, 8000);
     // Persist identity with the note so moves and another computer keep its provenance.
     // Do this after resolving link offsets from the original metadata cache.
     for (const file of files) {
