@@ -100,8 +100,12 @@ export class StudioView extends ItemView {
     this.addAction("refresh-cw", "Actualizar biblioteca", () => void this.refresh(true));
     this.render();
     void this.refresh();
-    this.registerInterval(window.setInterval(() => void this.refresh(), 15000));
+    // Polls pause while Prelo is out of sight and catch up as soon as it shows again.
+    this.registerInterval(window.setInterval(() => { if (this.onScreen()) void this.refresh(); }, 15000));
+    this.registerDomEvent(document, "visibilitychange", () => { if (this.onScreen()) void this.refresh(); });
+    this.registerEvent(this.app.workspace.on("active-leaf-change", leaf => { if (leaf === this.leaf) void this.refresh(); }));
   }
+  private onScreen() { return !document.hidden && this.containerEl.isShown(); }
   async onClose() {
     this.closed = true;
     for (const url of this.covers.values()) URL.revokeObjectURL(url);
