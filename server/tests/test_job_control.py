@@ -103,3 +103,18 @@ def test_rejected_executor_releases_admission_even_if_failure_cannot_be_saved(tm
 def test_new_receipt_supersedes_absence_in_an_older_inventory():
     record = {'id': 'a', 'delivery': 'sent', 'delivered_at': '2026-03-01'}
     assert library.on_kobo(record, {'a': {'present': False}}, {'at': '2026-02-01'}) == 'copied'
+
+
+def test_a_finished_job_is_no_longer_active_when_its_state_is_written(tmp_path, monkeypatch):
+    # Whoever reads a final state may start the next step at once (a server update refuses while jobs run).
+    monkeypatch.setattr(jobs, 'ACTIVE', set())
+    request = PublicationRequest(notes=[dict(id='a', path='a.md', title='A', markdown='Test')])
+    seen, write, done = [], jobs.write, threading.Event()
+    def recording(path, record):
+        seen.append((record['state'], bool(jobs.ACTIVE)))
+        write(path, record)
+        if record['state'] in {'complete', 'failed', 'cancelled'}: done.set()
+    monkeypatch.setattr(jobs, 'write', recording)
+    jobs.submit(tmp_path, str(uuid.uuid4()), request, lambda request, identity, *_: {'id': identity})
+    assert done.wait(2)
+    assert seen[-1] == ('complete', False)
