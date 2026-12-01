@@ -1,6 +1,6 @@
 {
   "version": "1.1.0",
-  "product_sha256": "44d361e17bca8bfdf18976a56690830210e6621df13d2e5bb5a9f4ec37491cca",
+  "product_sha256": "2a49fbe2bb19be2b5451968b103af3841e81b02330ddcc92fb7a9e37c46dad7a",
   "checks": {
     "clean_mac_install": {
       "status": "waived",
