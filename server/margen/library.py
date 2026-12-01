@@ -1,6 +1,7 @@
 """Shared catalogue, source identities, delivery receipts and bounded binary storage."""
 import hashlib
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -285,10 +286,15 @@ def claim(root, identity, device):
 
 
 def binary_files(root):
-    root = Path(root)
-    for path in root.rglob("*"):
-        if path.is_file() and (path.suffix in {".epub", ".svg", ".jpg", ".png"} or ".art-cache" in path.parts):
-            yield path
+    """Library binaries. They all sit one folder down (editions, staging, uploads, art cache),
+    so the scan stops there instead of walking the whole volume on every library read."""
+    for folder in os.scandir(root):
+        if not folder.is_dir(follow_symlinks=False):
+            continue
+        for entry in os.scandir(folder.path):
+            if entry.is_file(follow_symlinks=False) and (
+                    folder.name == ".art-cache" or os.path.splitext(entry.name)[1] in {".epub", ".svg", ".jpg", ".png"}):
+                yield Path(entry.path)
 
 
 def storage(root):
@@ -325,15 +331,17 @@ def cleanup(root, incoming=0, protected=(), force=False, limit_bytes=None):
                     if p.is_file():
                         p.unlink()
         removed = []
+        used = storage(root)["used_bytes"]
         for record in candidates:
-            if storage(root)["used_bytes"] <= target:
+            if used <= target:
                 break
-            if record["id"] in protected or record["pinned"] or record["delivery"] in {"queued", "transferring"} or not record["available"]:
-                continue
             folder = Path(root) / record["id"]
             # Never remove manifest.json: it is required to resolve future highlights.
             for name in (record["filename"], "cover.svg"):
-                (folder / name).unlink(missing_ok=True)
+                file = folder / name
+                if file.is_file():
+                    used -= file.stat().st_size
+                    file.unlink()
             with database(root) as db:
                 db.execute("UPDATE editions SET archived_at=? WHERE id=?", (now(), record["id"]))
             removed.append(record["id"])

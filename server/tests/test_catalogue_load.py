@@ -104,3 +104,37 @@ def test_a_damaged_manifest_is_reported_on_every_read(tmp_path, damage):
         issues = []
         assert library.records(tmp_path, issues) == []
         assert issues == [{"edition": identity, "kind": "invalid_manifest"}]
+
+
+def test_storage_counts_library_binaries_and_nothing_else(tmp_path):
+    identity = edition(tmp_path)
+    (tmp_path / identity / "cover.svg").write_bytes(b"12345")
+    (tmp_path / ".building-x").mkdir()
+    (tmp_path / ".building-x" / "margen-x.epub").write_bytes(b"123")
+    (tmp_path / ".uploads").mkdir()
+    (tmp_path / ".uploads" / "book.epub").write_bytes(b"1234567")
+    (tmp_path / ".art-cache").mkdir()
+    (tmp_path / ".art-cache" / "art").write_bytes(b"12")
+    (tmp_path / ".jobs").mkdir()
+    (tmp_path / ".jobs" / "job.json").write_bytes(b"x" * 100)
+    # epub (4) + cover (5) + staging (3) + upload (7) + cache (2); manifests, jobs and the catalogue are not binaries.
+    assert library.storage(tmp_path)["used_bytes"] == 21
+
+
+def test_cleanup_measures_the_library_once_not_once_per_edition(tmp_path, monkeypatch):
+    for _ in range(30):
+        identity = edition(tmp_path)
+        (tmp_path / identity / f"margen-{identity}.epub").write_bytes(b"x" * 1000)
+    scans, scan = [], library.binary_files
+    monkeypatch.setattr(library, "binary_files", lambda root: scans.append(root) or scan(root))
+    result = library.cleanup(tmp_path, limit_bytes=15_000)
+    assert result["used_bytes"] <= 13_500 and len(result["removed"]) == 17
+    assert len(scans) <= 3
+
+
+def test_highlight_counts_per_book(tmp_path):
+    library.save_inventory(tmp_path, {"device": "A", "books": [{"id": "v1", "path": "a.epub"}, {"id": "v2", "path": "b.epub"}]})
+    library.save_annotations(tmp_path, [{"volume_id": "v1", "id": str(n), "text": "t"} for n in range(3)]
+                             + [{"volume_id": "v3", "id": "x", "text": "t"}])
+    from margen import kobo
+    assert [b["highlights"] for b in kobo.overview(tmp_path)["books"]] == [3, 0]

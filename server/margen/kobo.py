@@ -5,7 +5,6 @@ import json
 import re
 import uuid
 import zipfile
-from collections import Counter
 from pathlib import Path, PurePosixPath
 from .library import LOCK, database, inventory, now, records, storage
 
@@ -201,6 +200,8 @@ def highlights(root, volume):
 
 def overview(root):
     seen = inventory(root)
-    counts = Counter(a.get("volume_id") for a in annotations(root))
+    # Counted inside SQLite: the overview is polled and must not decode every stored highlight.
+    with database(root) as db:
+        counts = dict(db.execute("SELECT json_extract(value,'$.volume_id'),count(*) FROM annotations GROUP BY 1").fetchall())
     books = [{**b, "highlights": counts.get(b["id"], 0)} for b in (seen or {}).get("books", [])]
     return {"device": (seen or {}).get("device", ""), "at": seen["at"] if seen else None, "books": books, "commands": listing(root)}
