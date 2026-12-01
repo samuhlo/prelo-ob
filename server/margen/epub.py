@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from lxml import etree, html as lhtml
 from markdown_it import MarkdownIt
+from markdown_it.token import Token
+from urllib.parse import unquote
 from PIL import Image, ImageDraw
 from .models import PublicationRequest, EditorialPlan
 from .design import cover_jpeg, cover_svg, opener_jpeg
@@ -19,6 +21,9 @@ EPUB = "http://www.idpf.org/2007/ops"
 OPF = "http://www.idpf.org/2007/opf"
 DC = "http://purl.org/dc/elements/1.1/"
 MD = MarkdownIt("commonmark", {"html": False, "breaks": False, "xhtmlOut": True}).enable("table")
+CALLOUT = re.compile(r"^\[!([A-Za-z][\w-]{0,30})\]([-+]?)[ \t]*")
+# Raw HTML stays disabled; these two are the only markup study notes rely on outside code.
+INLINE = re.compile(r"<br\s*/?>|==(?=\S)([^=\n]+?)(?<=\S)==", re.I)
 CSS = """
 body { font-family:serif; line-height:1.5; margin:5%; color:#1b2426; }
 h1,h2,h3,.eyebrow,.source { font-family:sans-serif; line-height:1.2; }
@@ -42,6 +47,13 @@ table { border-collapse:collapse; width:100%; font-size:0.85em; }
 td,th { border-bottom:1px solid #aaa; padding:0.4em; text-align:left; }
 a { color:inherit; } hr { border:0; border-top:1px solid #aaa; }
 .study-aids { border-top:2px solid #777; margin-top:2em; padding-top:1em; }
+blockquote.callout { border-left:0.3em solid #256c70; background:#eef5f5; margin:1em 0; padding:0.5em 0.9em; page-break-inside:avoid; }
+blockquote.callout-success, blockquote.callout-check, blockquote.callout-done { border-left-color:#2f7d32; background:#eef6ee; }
+blockquote.callout-warning, blockquote.callout-caution, blockquote.callout-attention, blockquote.callout-important,
+blockquote.callout-danger, blockquote.callout-error, blockquote.callout-failure { border-left-color:#a33d27; background:#f8eeeb; }
+blockquote.callout-question, blockquote.callout-help, blockquote.callout-faq { border-left-color:#3d5aa3; background:#eef1f8; }
+p.callout-title { font-family:sans-serif; font-weight:bold; margin:0 0 0.4em; text-indent:0; }
+mark { background:#fff1a8; color:inherit; }
 body.study { font-family:sans-serif; line-height:1.6; }
 .study h2 { border-bottom:1px solid #94b4b4; padding-bottom:0.35em; }
 .study .eyebrow { color:#256c70; }
@@ -71,10 +83,22 @@ p.illustration-caption { display:block; height:auto; font-family:sans-serif; fon
 LABELS = {
     "es": {"cover": "Portada", "aids": "Apoyos de estudio · IA", "illustration": "Ilustración",
            "adapted": "Texto adaptado con IA a partir de la nota original.", "issue": "En este número",
-           "toc": "Índice", "image": "Imagen", "no_description": "sin descripción"},
+           "toc": "Índice", "image": "Imagen", "no_description": "sin descripción",
+           "callouts": {"note": "Nota", "info": "Información", "tip": "Consejo", "hint": "Consejo", "success": "Correcto",
+                        "check": "Correcto", "done": "Hecho", "question": "Pregunta", "help": "Pregunta", "faq": "Pregunta",
+                        "warning": "Atención", "caution": "Atención", "attention": "Atención", "important": "Importante",
+                        "abstract": "Resumen", "summary": "Resumen", "tldr": "Resumen", "example": "Ejemplo",
+                        "quote": "Cita", "cite": "Cita", "danger": "Peligro", "error": "Error", "failure": "Error",
+                        "bug": "Error", "todo": "Pendiente"}},
     "gl": {"cover": "Portada", "aids": "Apoios de estudo · IA", "illustration": "Ilustración",
            "adapted": "Texto adaptado con IA a partir da nota orixinal.", "issue": "Neste número",
-           "toc": "Índice", "image": "Imaxe", "no_description": "sen descrición"},
+           "toc": "Índice", "image": "Imaxe", "no_description": "sen descrición",
+           "callouts": {"note": "Nota", "info": "Información", "tip": "Consello", "hint": "Consello", "success": "Correcto",
+                        "check": "Correcto", "done": "Feito", "question": "Pregunta", "help": "Pregunta", "faq": "Pregunta",
+                        "warning": "Atención", "caution": "Atención", "attention": "Atención", "important": "Importante",
+                        "abstract": "Resumo", "summary": "Resumo", "tldr": "Resumo", "example": "Exemplo",
+                        "quote": "Cita", "cite": "Cita", "danger": "Perigo", "error": "Erro", "failure": "Erro",
+                        "bug": "Erro", "todo": "Pendente"}},
 }
 # Below roughly one e-reader page of text a note shares its file with its
 # neighbours instead of opening a new, mostly blank page.
@@ -177,14 +201,68 @@ def xhtml(title, body, body_class="", language="es"):
 <body class="{body_class}">{body}</body></html>"""
 
 
-def render_note(source, hrefs, assets, warnings, labels=LABELS["es"]):
+def callouts(tokens, names):
+    """Obsidian callouts (`> [!type]- Title`) become boxes with a title line. Folded ones are
+    shown open: on paper a question's answer and its explanation stay where they were written."""
+    for index, token in enumerate(tokens):
+        if token.type != "paragraph_open" or index < 1 or tokens[index - 1].type != "blockquote_open":
+            continue
+        inline = tokens[index + 1]
+        first = inline.children[0] if inline.children else None
+        match = CALLOUT.match(first.content) if first is not None and first.type == "text" else None
+        if not match:
+            continue
+        kind = match[1].lower()
+        first.content = first.content[match.end():]
+        children = inline.children
+        cut = next((n for n, c in enumerate(children) if c.type in {"softbreak", "hardbreak"}), len(children))
+        title, body = children[:cut], children[cut + 1:]
+        if not "".join(c.content for c in title).strip() and len(title) <= 1:
+            title = [Token("text", "", 0, content=names.get(kind, kind.capitalize()))]
+        tokens[index - 1].attrSet("class", f"callout callout-{kind}")
+        token.attrSet("class", "callout-title")
+        inline.children = title
+        if body:
+            # The body after the title line opens its own paragraph, as Obsidian shows it.
+            tokens.insert(index + 3, Token("paragraph_close", "p", -1, block=True))
+            tokens.insert(index + 3, Token("inline", "", 0, children=body, content=""))
+            tokens.insert(index + 3, Token("paragraph_open", "p", 1, block=True))
+    return tokens
+
+
+def inline_marks(children):
+    """`<br>` and `==marked==` in plain text; code spans are separate tokens and stay literal."""
+    result = []
+    for child in children:
+        if child.type != "text" or not INLINE.search(child.content):
+            result.append(child)
+            continue
+        position = 0
+        for match in INLINE.finditer(child.content):
+            result.append(Token("text", "", 0, content=child.content[position:match.start()]))
+            if match[1] is None:
+                result.append(Token("hardbreak", "br", 0))
+            else:
+                result.append(Token("html_inline", "", 0, content=f"<mark>{html.escape(match[1])}</mark>"))
+            position = match.end()
+        result.append(Token("text", "", 0, content=child.content[position:]))
+    return result
+
+
+def render_note(source, hrefs, assets, warnings, labels=LABELS["es"], sections=None):
+    """XHTML body and normalized plain text of a note. `sections` receives its h2/h3 as
+    (level, text, id); links to a section of another note are left as `margen-section:` for
+    `link_sections` to resolve once every note is rendered."""
     text = clean_markdown(source.markdown)
     # Legacy/unresolved wiki references remain readable, and are reported.
     def wiki(match):
         target = match.group(2).split("|", 1)
         warnings.append(f"{source.path}: referencia sin resolver «{target[0]}».")
         return target[-1]
-    tokens = MD.parse(text)
+    tokens = callouts(MD.parse(text), labels["callouts"])
+    for token in tokens:
+        if token.type == "inline" and token.children:
+            token.children = inline_marks(token.children)
     # Modify text tokens only; fenced code, inline code, and URLs are not wiki links.
     for token in tokens:
         for child in token.children or []:
@@ -208,18 +286,51 @@ def render_note(source, hrefs, assets, warnings, labels=LABELS["es"]):
             node.set("class", "figure")
     for node in fragment.xpath(".//a"):
         href = node.get("href", "")
-        target = href.removeprefix("margen-note:").split("#")[0]
+        target, _, section = href.removeprefix("margen-note:").partition("#")
         if href.startswith("margen-note:") and target in hrefs:
-            node.set("href", hrefs[target])
+            node.set("href", f"margen-section:{target}#{section}" if section else hrefs[target])
         elif not href.startswith(("https://", "http://", "mailto:")):
             node.tag = "span"
             node.attrib.clear()
             warnings.append(f"{source.path}: enlace local sin destino exportado ({href[:120]}).")
     for i, node in enumerate(fragment.xpath(".//p | .//h1 | .//h2 | .//h3 | .//li | .//pre")):
         node.set("id", f"b_{source.id}_{i}")
+    if sections is not None:
+        sections.extend((int(node.tag[1]), node.text_content().strip(), node.get("id"))
+                        for node in fragment.xpath("./h2 | ./h3"))
     # lxml serializes HTML entities as actual UTF-8 and void elements as XML.
     body = "".join(etree.tostring(n, encoding="unicode", method="xml") for n in fragment)
     return body, normalize(fragment.text_content())
+
+
+SECTION_LINK = re.compile(r'href="margen-section:([\w-]+)#([^"]*)"')
+
+
+def link_sections(page, sections, hrefs, files_of, notes, warnings):
+    """Point links to a section of another note at that heading, once every note is rendered.
+    A section that no longer exists sends the reader to the start of the note."""
+    def resolve(match):
+        target, wanted = match[1], normalize(unquote(html.unescape(match[2])).split("#")[-1])
+        anchor = next((i for _, text, i in sections.get(target, []) if normalize(text) == wanted), None)
+        if anchor:
+            return f'href="{files_of[target]}#{anchor}"'
+        warnings.append(f"{notes[target].path}: no existe el apartado «{unquote(html.unescape(match[2]))}».")
+        return f'href="{hrefs[target]}"'
+    return SECTION_LINK.sub(resolve, page)
+
+
+def section_list(items):
+    """Nested <ol> for a note's h2 and h3, as (level, text, href)."""
+    tree = []
+    for level, text, href in items:
+        if level == 3 and tree:
+            tree[-1][2].append((text, href))
+        else:
+            tree.append((text, href, []))
+    def entry(text, href, children=()):
+        nested = "<ol>" + "".join(entry(*child) for child in children) + "</ol>" if children else ""
+        return f'<li><a href="{href}">{html.escape(text)}</a>{nested}</li>'
+    return "<ol>" + "".join(entry(*item) for item in tree) + "</ol>" if tree else ""
 
 
 def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str, directory: Path, illustrations=None):
@@ -301,12 +412,12 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
             files_of[entry["id"]] = file
             hrefs[entry["id"]] = file if position == 0 else f"{file}#n_{entry['id']}"
     opener_hrefs = {source_id: f"o_{source_id}.xhtml" for source_id in openers}
-    source_map, spine, toc = [], ["cover", "nav"], {}
+    source_map, spine, toc, headings = [], ["cover", "nav"], {}, {}
     for group in groups:
         sections = []
         for entry in group:
             note, article, chapter, source_id = entry["note"], entry["article"], entry["chapter"], entry["id"]
-            body, plain = render_note(entry["reading"], hrefs, assets, warnings, labels)
+            body, plain = render_note(entry["reading"], hrefs, assets, warnings, labels, headings.setdefault(source_id, []))
             if article and article.aids:
                 aid_note = note.model_copy(update={"id": note.id + "_aids", "markdown": article.aids})
                 aids_body, aids_plain = render_note(aid_note, hrefs, assets, warnings, labels)
@@ -360,12 +471,17 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
                 "text": plain, "chapter": chapter.title, "adapted": request.writing_mode != "original",
             })
             target = opener_hrefs.get(source_id, hrefs[source_id])
+            # Study editions also list each note's sections; a magazine keeps its index short.
+            contents = section_list([(level, text, f"{files_of[source_id]}#{anchor}") for level, text, anchor in headings[source_id]]
+                                    ) if request.style != "retro90" else ""
             toc.setdefault(id(chapter), [chapter.title, target, []])[2].append(
-                f'<li><a href="{target}">{html.escape(entry["title"])}</a></li>')
+                f'<li><a href="{target}">{html.escape(entry["title"])}</a>{contents}</li>')
         href = "text/" + files_of[group[0]["id"]]
         files["EPUB/" + href] = xhtml(group[0]["title"], "".join(sections), request.style, request.language)
         manifest_items.append(("n_" + group[0]["id"], href, "application/xhtml+xml", ""))
         spine.append("n_" + group[0]["id"])
+    for name in [n for n in files if n.startswith("EPUB/text/n_")]:
+        files[name] = link_sections(files[name], headings, hrefs, files_of, notes, warnings)
     files["EPUB/text/nav.xhtml"] = xhtml(labels["toc"],
         f'<p class="eyebrow">{labels["issue"]}</p><h1>{html.escape(plan.title)}</h1>'
         f'<p>{html.escape(plan.subtitle)}</p><nav epub:type="toc" id="toc"><h2>{labels["toc"]}</h2><ol>'

@@ -124,6 +124,7 @@ server/tests/test_pipeline.py
 server/tests/test_image_boundaries.py
 server/tests/test_staged_editor.py
 server/tests/test_storage_recovery.py
+server/tests/test_study_render.py
 server/tests/test_service_update.py
 server/uv.lock
 tests/test_installation.py
