@@ -1,8 +1,9 @@
 # Cambios
 
-## Sin publicar
+## 1.0.3 — Beta
 
 - El servicio deja de reescribir su base de datos con cada aviso del conector USB (cada 5 s, unos 0,8 GB de escrituras al día en el disco del Mac). Guarda el estado cuando cambia y el último aviso cada 10 minutos; los avisos intermedios se conservan en memoria y Obsidian y la actualización del servidor siguen viéndolos al momento.
+- Aceptación de 1.0.3 pendiente de las cuatro comprobaciones manuales.
 
 ## 1.0.2 — Beta
 
