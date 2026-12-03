@@ -122,6 +122,9 @@ class PublicationRequest(BaseModel):
     book: Book | None = None
     # Kobo's own engine: margen-<id>.kepub.epub with koboSpan marks.
     kepub: bool = False
+    # Cuaderno: the vault folder it comes from, and the edition this one replaces on the reader.
+    folder: str = Field(default="", max_length=1000)
+    replaces: str = Field(default="", pattern=r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$")
 
     @model_validator(mode="after")
     def unique_ids_and_size(self):
@@ -142,6 +145,8 @@ class PublicationRequest(BaseModel):
             raise ValueError("Selecciona menos notas: máximo 600.000 caracteres por revista o por cuaderno con IA.")
         if sum(len(n.markdown) for n in self.notes) > NOTEBOOK_CHARS:
             raise ValueError("El cuaderno supera 3.000.000 de caracteres por tomo. Prelo debería haberlo partido; vuelve a crearlo.")
+        if self.replaces and self.style != "notebook":
+            raise ValueError("Solo un cuaderno de estudio tiene nuevas versiones.")
         if self.book is not None:
             if self.style != "notebook":
                 raise ValueError("Solo un cuaderno de estudio se organiza en partes y temas.")

@@ -255,6 +255,10 @@ def change(root, identity, action):
             started = datetime.fromisoformat(current["queued_at"])
             if (datetime.now(timezone.utc) - started).total_seconds() < 300:
                 raise ValueError("Esta edición se está copiando. Espera a que termine o a que caduque el intento.")
+        if action in {"cancel", "delete"} and current.get("replacement_command"):
+            # The old version leaves the reader only together with this one.
+            db.execute("UPDATE kobo_commands SET state='cancelled',done_at=? WHERE id=? AND state='pending'",
+                       (now(), current["replacement_command"]))
         if action == "queue":
             db.execute("UPDATE editions SET delivery='queued',queued_at=? WHERE id=?", (now(), identity))
         elif action == "cancel":
@@ -437,7 +441,9 @@ def dashboard(root):
     seen = inventory(root)
     books = {b["edition"]: b for b in (seen or {}).get("books", []) if b.get("edition")}
     return {"publications": [{**{k: r.get(k) for k in
-            ("id", "title", "subtitle", "created_at", "style", "writing_mode", "study_aids", "filename", "available", "bytes", "pinned", "delivery", "delivered_at", "archived_at")},
+            ("id", "title", "subtitle", "created_at", "style", "writing_mode", "study_aids", "filename", "available", "bytes", "pinned", "delivery", "delivered_at", "archived_at",
+             "folder", "replaces")},
+            "edition": (r.get("book") or {}).get("edition"),
             "on_kobo": on_kobo(r, books, seen), "percent_read": books.get(r["id"], {}).get("percent")}
             for r in catalogue], "storage": storage(root), "device": device_state(root), "issues": issues,
             "kobo": {"at": seen["at"], "books": seen["books"]} if seen else None,

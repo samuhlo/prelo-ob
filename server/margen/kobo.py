@@ -6,7 +6,7 @@ import re
 import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
-from .library import LOCK, database, inventory, legacy_reader, now, records, storage
+from .library import LOCK, database, device_state, inventory, legacy_reader, now, records, storage
 
 MAX_UPLOAD = 200_000_000
 RESERVED = re.compile(r"^margen-", re.I)
@@ -117,6 +117,28 @@ def request_removal(root, path, device=""):
                    (identity, "remove", path, title or path, checksum, "pending", None, now(), None))
         db.execute("INSERT INTO kobo_command_targets(id,device) VALUES (?,?)", (identity, device))
         return row(db.execute("SELECT * FROM kobo_commands WHERE id=?", (identity,)).fetchone())
+
+
+def replace(root, identity, previous):
+    """Nueva versión: ask the reader to remove the edition this one replaces. Only when the old one is on the
+    reader and the new one travels in the same connection, so the reader never stays without the book; the
+    connector imports the old book's highlights before it removes anything. Returns what will happen and the
+    removal order, if any, so taking the new edition off the queue can cancel it."""
+    editions = {r["id"]: r for r in records(root)}
+    old, new = editions.get(previous), editions[identity]
+    if old is None:
+        return "La versión anterior ya no está en la biblioteca; no hay nada que retirar.", None
+    if new["delivery"] != "queued":
+        return "La nueva versión no está en cola para el Kobo: retira la anterior desde la pestaña Kobo cuando la copies.", None
+    if new["filename"].endswith(".kepub.epub") and device_state(root).get("kepub") is not True:
+        return "El conector del Mac aún no copia el formato kepub: la versión anterior se queda en el Kobo hasta que lo actualices.", None
+    if old["delivery"] != "sent":
+        return "La versión anterior no se envió al Kobo; no hay nada que retirar.", None
+    try:
+        order = request_removal(root, old["filename"], old.get("device") or "")
+    except ValueError as exc:
+        return f"No se ha pedido retirar la versión anterior: {exc}", None
+    return "Al conectar el Kobo se importarán los subrayados de la versión anterior, se retirará y se copiará esta.", order["id"]
 
 
 def upload(root, filename, data, device=""):

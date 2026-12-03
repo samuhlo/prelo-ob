@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blockOf, blockTitle, imageSize, notebookLimits, readingPixels, studyOrder, studyRoute, volumes, volumeTitle, VolumeNote } from "../src/notebook";
+import { blockOf, blockTitle, imageSize, notebookLimits, previousVersions, readingPixels, studyOrder, studyRoute, volumes, volumeTitle, VolumeNote } from "../src/notebook";
 
 const UNIT = "Máster/MP5161";
 const at = (path: string) => `${UNIT}/${path}`;
@@ -97,4 +97,16 @@ test("pictures count at the reader's width", () => {
   assert.equal(readingPixels({ width: 2528, height: 1000 }), 1264 * 500);
   assert.equal(readingPixels({ width: 800, height: 400 }), 320_000);
   assert.equal(readingPixels(null), 1264 * 2000);
+});
+
+test("a new version replaces, by title, the newest edition of the folder that nothing replaced yet", () => {
+  const pubs = [
+    { id: "n2", title: "Redes", folder: "Máster/Redes", created_at: "2026-12-03T10:00:00Z", replaces: "n1" },
+    { id: "n1", title: "Redes", folder: "Máster/Redes", created_at: "2026-11-01T10:00:00Z" },
+    { id: "r1", title: "Redes · Repaso", folder: "Máster/Redes", created_at: "2026-11-01T10:00:00Z" },
+    { id: "o1", title: "Redes", folder: "Otra", created_at: "2026-12-04T10:00:00Z" },
+    { id: "m1", title: "Revista", created_at: "2026-12-04T10:00:00Z" },
+  ];
+  assert.deepEqual(previousVersions(pubs, "Máster/Redes"), { "Redes": "n2", "Redes · Repaso": "r1" });
+  assert.deepEqual(previousVersions(pubs, "Nada"), {});
 });
