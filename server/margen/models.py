@@ -65,7 +65,45 @@ StudyAids = Literal["none", "visual", "practice", "complete"]
 Language = Literal["es", "gl"]
 
 
-NOTEBOOK_PIXELS = 200_000_000
+NOTEBOOK_PIXELS = 400_000_000
+# A notebook without AI is bounded by what one request carries (images, 36 MB) rather than by
+# its notes; magazines and anything the AI reads keep the editorial limits.
+NOTEBOOK_NOTES, NOTEBOOK_ASSETS, NOTEBOOK_CHARS = 400, 600, 3_000_000
+EDITORIAL_NOTES, EDITORIAL_ASSETS, EDITORIAL_CHARS = 100, 200, 600_000
+SectionKind = Literal["resumen", "autoevaluacion", "entender", "practicas", "consultar", "chuleta", "glosario", "simulacro"]
+
+
+class BookSection(BaseModel):
+    kind: SectionKind
+    detail: str = Field(default="", max_length=120)
+    source_ids: list[str] = Field(min_length=1, max_length=NOTEBOOK_NOTES)
+
+
+class BookTopic(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    subtitle: str = Field(default="", max_length=240)
+    sections: list[BookSection] = Field(min_length=1, max_length=20)
+
+
+class BookPart(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    final_review: bool = False
+    topics: list[BookTopic] = Field(min_length=1, max_length=100)
+
+
+class Book(BaseModel):
+    """Receta de libro as the plugin resolved it from the vault: every note of the request, once, in reading order."""
+    code: str = Field(default="", max_length=40)
+    motto: str = Field(default="", max_length=300)
+    color: str = Field(default="", pattern=r"^(#[0-9a-fA-F]{6})?$")
+    edition: Literal["full", "review"] = "full"
+    parts: list[BookPart] = Field(min_length=1, max_length=30)
+
+    def topics(self) -> list[BookTopic]:
+        return [topic for part in self.parts for topic in part.topics]
+
+    def source_ids(self) -> list[str]:
+        return [i for topic in self.topics() for section in topic.sections for i in section.source_ids]
 
 
 class PublicationRequest(BaseModel):
@@ -79,8 +117,9 @@ class PublicationRequest(BaseModel):
     language: Language = "es"
     use_ai: bool = False
     send_to_kobo: bool = False
-    notes: list[Source] = Field(min_length=1, max_length=100)
-    assets: list[Asset] = Field(default_factory=list, max_length=200)
+    notes: list[Source] = Field(min_length=1, max_length=NOTEBOOK_NOTES)
+    assets: list[Asset] = Field(default_factory=list, max_length=NOTEBOOK_ASSETS)
+    book: Book | None = None
 
     @model_validator(mode="after")
     def unique_ids_and_size(self):
@@ -95,12 +134,24 @@ class PublicationRequest(BaseModel):
         for values in [self.notes, self.assets]:
             if len({v.id for v in values}) != len(values):
                 raise ValueError("Identificadores repetidos.")
-        if sum(len(n.markdown) for n in self.notes) > 600_000:
-            raise ValueError("Selecciona menos notas: máximo 600.000 caracteres por edición.")
+        if self.style != "notebook" and (len(self.notes) > EDITORIAL_NOTES or len(self.assets) > EDITORIAL_ASSETS):
+            raise ValueError(f"Selecciona como máximo {EDITORIAL_NOTES} notas y {EDITORIAL_ASSETS} imágenes por revista.")
+        if (self.use_ai or self.style != "notebook") and sum(len(n.markdown) for n in self.notes) > EDITORIAL_CHARS:
+            raise ValueError("Selecciona menos notas: máximo 600.000 caracteres por revista o por cuaderno con IA.")
+        if sum(len(n.markdown) for n in self.notes) > NOTEBOOK_CHARS:
+            raise ValueError("El cuaderno supera 3.000.000 de caracteres por tomo. Prelo debería haberlo partido; vuelve a crearlo.")
+        if self.book is not None:
+            if self.style != "notebook":
+                raise ValueError("Solo un cuaderno de estudio se organiza en partes y temas.")
+            ids, notes = self.book.source_ids(), [n.id for n in self.notes]
+            if len(ids) != len(set(ids)) or set(ids) != set(notes):
+                raise ValueError("El libro debe incluir cada nota exactamente una vez.")
+            if ids != notes:
+                raise ValueError("El libro debe seguir el orden de las notas enviadas.")
         if self.style == "notebook":
             # The notebook stores every picture at the reader's width, so it counts them that way.
             if sum(a.reading_pixels for a in self.assets) > NOTEBOOK_PIXELS:
-                raise ValueError("Las imágenes superan 200 megapíxeles por tomo. Prelo debería haber partido el cuaderno; vuelve a crearlo.")
+                raise ValueError("Las imágenes superan 400 megapíxeles por tomo. Prelo debería haber partido el cuaderno; vuelve a crearlo.")
         elif sum(a._pixels for a in self.assets) > 80_000_000:
             raise ValueError("Los adjuntos superan 80 megapíxeles por edición. Selecciona menos imágenes.")
         if sum(len(a.data) for a in self.assets) > 32_000_000:
@@ -263,14 +314,22 @@ class EditorialPlan(BaseModel):
         return self
 
     def verify_blocks(self, request: PublicationRequest):
-        """A notebook reads block by block: one chapter per folder block, in the order the blocks first appear."""
+        """A notebook reads block by block: one chapter per topic of its book, or per folder block in the
+        order the blocks first appear."""
         blocks = {}
-        for n in request.notes:
-            blocks.setdefault(n.block, []).append(n.id)
-        if [c.title for c in self.chapters] != [display_block(b, request) for b in blocks]:
+        if request.book:
+            for topic in request.book.topics():
+                blocks[len(blocks)] = [i for section in topic.sections for i in section.source_ids]
+            titles = [topic.title for topic in request.book.topics()]
+        else:
+            for n in request.notes:
+                blocks.setdefault(n.block, []).append(n.id)
+            titles = [display_block(b, request) for b in blocks]
+        if [c.title for c in self.chapters] != titles:
             raise ValueError("El cuaderno debe seguir los bloques de la unidad, en su orden.")
         for chapter, ids in zip(self.chapters, blocks.values()):
-            if sorted(chapter.source_ids) != sorted(ids):
+            # A book keeps its sections in study order; a folder block may be reordered by the AI.
+            if (chapter.source_ids if request.book else sorted(chapter.source_ids)) != (ids if request.book else sorted(ids)):
                 raise ValueError(f"Cada nota debe quedarse en su bloque («{chapter.title}»).")
         if self.frame and [b.title for b in self.frame.blocks] != [c.title for c in self.chapters]:
             raise ValueError("La presentación debe acompañar a cada bloque del cuaderno.")

@@ -262,7 +262,7 @@ class SourceIdentity(BaseModel):
 
 
 class SourceRegistration(BaseModel):
-    notes: list[SourceIdentity] = Field(min_length=1, max_length=100)
+    notes: list[SourceIdentity] = Field(min_length=1, max_length=400)
 
 
 @app.post("/v1/sources", dependencies=[Depends(auth)])

@@ -1,4 +1,4 @@
-import { ItemView, Menu, Modal, Notice, setIcon, TFile, WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Modal, Notice, setIcon, TFile, TFolder, WorkspaceLeaf } from "obsidian";
 import { randomUUID } from "node:crypto";
 import type Prelo from "./main";
 import type { Draft, Publication } from "./main";
@@ -10,6 +10,7 @@ import { matchesSearch, movePath, noteTitle } from "./selection";
 import { appendPreloLogo } from "./brand";
 import { writingModes, studyAids, languages, WritingMode, StudyAids, Language, adaptsContent, needsEditorialAI, looksGalician } from "./editorial";
 import { blockOf } from "./notebook";
+import { bookPaths, keepOnly, RECIPE_FILE, SECTION_LABELS, BookPlan } from "./recipe";
 
 export const STUDIO_TYPE = "margen-studio";
 export const MARGEN_ICON = "margen-magazine";
@@ -37,6 +38,8 @@ type Library = {
 const labelStyle = (style?: string) => style === "retro90" ? "Revista 90’s" : style === "notebook" ? "Cuaderno de unidad" : "Revista de estudio";
 // Cuadernos need the 1.1 service: older ones reject the style.
 const NOTEBOOK_SERVER = "1.1.0";
+/** Cuadernos por temas need the service that understands a book. */
+export const BOOK_SERVER = "1.2.0";
 const date = (value: string) => new Date(value).toLocaleDateString("es-ES");
 // A few editions weigh megabytes: below 1 GB, "0 GB" would read as an empty library.
 const size = (bytes: number) => bytes < 1e9
@@ -367,8 +370,50 @@ export class StudioView extends ItemView {
       Array.from(row?.querySelectorAll<HTMLButtonElement>("button") || []).find(button => button.getAttribute("aria-label") === focusedAction)?.focus({ preventScroll: true });
     }
   }
+  /** The notebook's book, read from its folder; the view renders again once it is known. */
+  private notebookBook(): { book: BookPlan | null; error?: string } | undefined {
+    const c = this.plugin.state.composer, plan = this.plugin.notebookPlan;
+    if (plan && plan.folder === c.folder) return { book: plan.book && keepOnly(plan.book, new Set(c.paths)), error: plan.error };
+    const folder = this.app.vault.getAbstractFileByPath(c.folder ?? "");
+    if (!(folder instanceof TFolder)) return undefined;
+    void this.plugin.refreshNotebookPlan(folder).catch(() => undefined).then(() => {
+      if (!this.closed && this.tab === "compose" && this.plugin.state.composer.style === "notebook" && !this.plugin.busy) this.render();
+    });
+    return undefined;
+  }
+  private renderBook(field: HTMLElement, book: BookPlan) {
+    const topics = book.parts.reduce((sum, part) => sum + part.topics.length, 0);
+    const count = (n: number) => `${n} ${n === 1 ? "nota" : "notas"}`;
+    field.createSpan({ text: `${count(this.plugin.state.composer.paths.length)} en ${topics} ${topics === 1 ? "tema" : "temas"}` });
+    const parts = field.createEl("ol");
+    let number = 0;
+    for (const [index, part] of book.parts.entries()) {
+      const item = parts.createEl("li", { text: `Parte ${index + 1} · ${part.title}` });
+      const list = item.createEl("ol");
+      for (const topic of part.topics) {
+        number++;
+        const notes = topic.sections.reduce((sum, s) => sum + s.paths.length, 0);
+        const row = list.createEl("li", { text: `Tema ${number} · ${topic.title} · ${count(notes)}` });
+        row.createEl("small", { text: " — " + topic.sections.map(s => SECTION_LABELS[s.kind] + (s.detail ? ` · ${s.detail}` : "")).join(", ") });
+      }
+    }
+    field.createEl("small", { text: book.mode === "recipe" ? `Según la receta ${RECIPE_FILE} de la carpeta.`
+      : `Agrupadas por tema_numero. Una receta ${RECIPE_FILE} elige partes, temas y secciones.` });
+    // Notes added by hand outside the book have no topic: they are not published.
+    const placed = new Set(bookPaths(book));
+    const outside = this.plugin.state.composer.paths.filter(path => !placed.has(path)).length;
+    const notices = [...book.warnings, ...book.left.length ? [`${count(book.left.length)} de la carpeta no ${book.left.length === 1 ? "entra" : "entran"} en el libro.`] : [],
+      ...outside ? [`${count(outside)} de tu selección no ${outside === 1 ? "está" : "están"} en ${RECIPE_FILE} y no se ${outside === 1 ? "publicará" : "publicarán"}.`] : []];
+    if (notices.length) {
+      const list = field.createEl("ul", { cls: "margen-hint" });
+      for (const notice of notices.slice(0, 8)) list.createEl("li", { text: notice });
+      if (notices.length > 8) list.createEl("li", { text: `Y ${notices.length - 8} avisos más.` });
+    }
+  }
   private renderNotebook() {
     const c = this.plugin.state.composer;
+    const plan = this.notebookBook();
+    const book = plan?.book ?? null;
     const blocks = new Map<string, number>();
     for (const path of c.paths) {
       const block = blockOf(path, c.folder ?? "") || c.title || "Unidad";
@@ -376,15 +421,19 @@ export class StudioView extends ItemView {
     }
     const selected = this.page!.createDiv({ cls: "margen-selected-strip" });
     setIcon(selected.createSpan(), "book-open-text");
-    selected.createSpan({ text: `Cuaderno de unidad · ${c.folder ?? ""}` });
+    selected.createSpan({ text: `${book ? "Cuaderno por temas" : "Cuaderno de unidad"} · ${c.folder ?? ""}` });
     button(selected, "Revisar notas", () => this.plugin.changeComposer({ step: 1 }));
     const fields = this.page!.createDiv({ cls: "margen-editor-fields" });
     const outline = fields.createDiv({ cls: "margen-field" });
-    outline.createSpan({ text: `${c.paths.length} notas en ${blocks.size} ${blocks.size === 1 ? "bloque" : "bloques"}` });
-    const list = outline.createEl("ol");
-    for (const [block, count] of blocks) list.createEl("li", { text: `${block} · ${count} ${count === 1 ? "nota" : "notas"}` });
-    outline.createEl("small", { text: c.preserveOrder ? "Sigue la ruta de estudio de index.md; las notas que no aparecen en ella cierran su bloque."
-      : "Sin index.md en la carpeta: las notas siguen el orden de las carpetas." + (c.useAI ? " La IA las ordena dentro de cada bloque." : "") });
+    if (plan?.error) outline.createEl("p", { cls: "margen-hint", text: `Revisa ${RECIPE_FILE}: ${plan.error}` });
+    if (book) this.renderBook(outline, book);
+    else {
+      outline.createSpan({ text: `${c.paths.length} notas en ${blocks.size} ${blocks.size === 1 ? "bloque" : "bloques"}` });
+      const list = outline.createEl("ol");
+      for (const [block, count] of blocks) list.createEl("li", { text: `${block} · ${count} ${count === 1 ? "nota" : "notas"}` });
+      outline.createEl("small", { text: c.preserveOrder ? "Sigue la ruta de estudio de index.md; las notas que no aparecen en ella cierran su bloque."
+        : "Sin index.md en la carpeta: las notas siguen el orden de las carpetas." + (c.useAI ? " La IA las ordena dentro de cada bloque." : "") });
+    }
     if (this.detected.key !== c.paths.join("\n")) void this.detectLanguage(c.paths);
     if (this.detected.galician || c.language === "gl") {
       const language = fields.createEl("label", { cls: "margen-field" });
@@ -405,7 +454,9 @@ export class StudioView extends ItemView {
     checkbox.onchange = () => this.plugin.changeComposer({ useAI: checkbox.checked });
     const aiCopy = ai.createDiv();
     aiCopy.createEl("strong", { text: "Presentación, puntos clave y glosario con IA" });
-    aiCopy.createEl("small", { text: "Añade una presentación de la unidad, una entrada y los puntos clave de cada bloque y un glosario que remite a tus notas, marcados como elaborados con IA. Tus notas no se reescriben; sin IA el cuaderno sale igual, con su índice y sus figuras." });
+    const own = book?.parts.some(part => part.topics.some(topic => topic.sections.some(s => ["resumen", "chuleta", "glosario"].includes(s.kind))));
+    aiCopy.createEl("small", { text: (own ? "Tu vault ya trae resúmenes, chuleta o glosario, y el cuaderno los usa: no hace falta IA. " : "")
+      + "Añade una presentación, una entrada y los puntos clave de cada " + (book ? "tema" : "bloque") + " y un glosario que remite a tus notas, marcados como elaborados con IA. Tus notas no se reescriben." });
     const delivery = fields.createEl("label", { cls: "margen-toggle-row" });
     const send = delivery.createEl("input", { type: "checkbox" }); send.checked = c.sendToKobo;
     send.onchange = () => { c.sendToKobo = send.checked; void this.plugin.save(); };
@@ -525,16 +576,19 @@ export class StudioView extends ItemView {
     const c = this.plugin.state.composer;
     const needsAI = needsEditorialAI(c);
     const server = this.plugin.serverVersion ?? this.library?.version;
-    const oldServer = c.style === "notebook" && !!server && (compareVersions(server, NOTEBOOK_SERVER) ?? 0) < 0;
+    const byTopics = c.style === "notebook" && this.plugin.notebookPlan?.folder === c.folder && !!this.plugin.notebookPlan?.book;
+    const needed = byTopics ? BOOK_SERVER : NOTEBOOK_SERVER;
+    const oldServer = c.style === "notebook" && !!server && (compareVersions(server, needed) ?? 0) < 0;
     const blocked = c.style === "retro90" && !this.imagesAvailable || !!this.error || !this.library || needsAI && !this.aiAvailable || oldServer || !c.paths.length || c.paths.some(p => !(this.app.vault.getAbstractFileByPath(p) instanceof TFile));
     const button = this.contentEl.querySelector<HTMLButtonElement>(".margen-create-button");
     if (button) button.disabled = blocked;
     const summary = this.contentEl.querySelector<HTMLElement>(".margen-create-summary");
     if (summary) summary.setText(this.error ? "Sin conexión al Mac" : c.style === "notebook" ? `${c.paths.length} notas · ${c.useAI ? "Presentación y glosario con IA" : "Sin IA"}` : `${c.paths.length} notas · ${adaptsContent(c) ? `${writingModes[c.writingMode].label} · ${studyAids[c.studyAids].label} · IA` : c.style === "retro90" ? `Portada + ${c.paths.length} carátulas con IA` : c.intent.trim() ? "Instrucciones extra con IA" : c.useAI ? "Organización con IA" : "Sin IA"}`);
     const hint = this.contentEl.querySelector<HTMLElement>(".margen-create-hint");
-    if (hint) hint.setText(this.error ? this.error : oldServer ? `Actualiza el servidor del Mac a ${NOTEBOOK_SERVER} para crear cuadernos.`
+    if (hint) hint.setText(this.error ? this.error : oldServer ? `Actualiza el servidor del Mac a ${needed} para crear ${byTopics ? "cuadernos por temas" : "cuadernos"}.`
       : c.style === "notebook" && needsAI && !this.aiAvailable ? "La IA del Mac no está disponible. Desactiva la presentación con IA para crear el cuaderno sin ella."
-      : c.style === "notebook" ? (c.useAI ? "La IA leerá la unidad para preparar la presentación, los puntos clave y el glosario; puede tardar varios minutos." : "Se publicarán tus notas por bloques, con su índice y sus figuras, sin llamadas a la IA.")
+      : c.style === "notebook" ? (c.useAI ? "La IA leerá la unidad para preparar la presentación, los puntos clave y el glosario; puede tardar varios minutos."
+        : `Se publicarán tus notas por ${byTopics ? "partes y temas" : "bloques"}, con su índice y sus figuras, sin llamadas a la IA.`)
       : c.style === "retro90" && !this.imagesAvailable ? "Este proveedor no genera imágenes. Usa Revista de estudio o configura Codex en el Mac." : needsAI && !this.aiAvailable ? "La IA del Mac no está disponible. Puedes usar Revista de estudio sin IA."
       : c.intent.trim() ? "Se aplicarán tus instrucciones extra con IA, respetando la redacción elegida y el orden si lo has bloqueado."
       : adaptsContent(c) ? "La IA preparará la redacción y los apoyos elegidos. Revisa la adaptación antes de estudiar; puede tardar unos minutos."

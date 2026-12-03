@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blockOf, blockTitle, imageSize, readingPixels, studyOrder, studyRoute, volumes, volumeTitle, VOLUME_LIMITS, VolumeNote } from "../src/notebook";
+import { blockOf, blockTitle, imageSize, notebookLimits, readingPixels, studyOrder, studyRoute, volumes, volumeTitle, VolumeNote } from "../src/notebook";
 
 const UNIT = "Máster/MP5161";
 const at = (path: string) => `${UNIT}/${path}`;
@@ -43,16 +43,21 @@ test("without a route, numbered folders and names sort naturally, a folder's not
 
 const note = (path: string, block: string, chars: number, assets: VolumeNote["assets"] = []): VolumeNote => ({ path, block, chars, assets });
 
+// With AI the notebook keeps the editorial limit of 600.000 characters per volume.
+const withAI = notebookLimits(true);
+
 test("a unit within the limits is one volume", () => {
   const notes = [note("a", "A", 300_000), note("b", "B", 290_000)];
-  assert.deepEqual(volumes(notes).map(v => v.map(n => n.path)), [["a", "b"]]);
+  assert.deepEqual(volumes(notes, withAI).map(v => v.map(n => n.path)), [["a", "b"]]);
+  // Without AI, only what a request carries bounds it: a whole subject fits in one volume.
+  assert.equal(volumes([note("a", "A", 1_500_000), note("b", "B", 1_400_000)]).length, 1);
 });
 
 test("volumes hold whole blocks, and a block too large for one continues in the next", () => {
   const notes = [note("a1", "A", 250_000), note("a2", "A", 250_000), note("b1", "B", 200_000),
     note("c1", "C", 400_000), note("c2", "C", 400_000), note("d1", "D", 100_000)];
-  assert.deepEqual(volumes(notes).map(v => v.map(n => n.path)), [["a1", "a2"], ["b1"], ["c1"], ["c2", "d1"]]);
-  assert.throws(() => volumes([note("x", "X", 700_000)]), /no cabe en un tomo/);
+  assert.deepEqual(volumes(notes, withAI).map(v => v.map(n => n.path)), [["a1", "a2"], ["b1"], ["c1"], ["c2", "d1"]]);
+  assert.throws(() => volumes([note("x", "X", 700_000)], withAI), /no cabe en un tomo/);
 });
 
 test("pictures count once per volume, by weight and by pixels at the reader's width", () => {
@@ -60,10 +65,12 @@ test("pictures count once per volume, by weight and by pixels at the reader's wi
   const heavy = { id: "h", data: 20_000_000, pixels: 1_000_000 };
   assert.equal(volumes([note("a", "A", 10, [shared]), note("b", "B", 10, [shared])]).length, 1);
   assert.equal(volumes([note("a", "A", 10, [shared]), note("b", "B", 10, [heavy])]).length, 2);
-  const tall = (id: string) => ({ id, data: 1, pixels: 120_000_000 });
+  const tall = (id: string) => ({ id, data: 1, pixels: 220_000_000 });
   assert.equal(volumes([note("a", "A", 10, [tall("x")]), note("b", "A", 10, [tall("y")])]).length, 2);
-  assert.equal(volumes(Array.from({ length: 150 }, (_, i) => note(`n${i}`, "A", 10))).length, 2);
-  assert.equal(VOLUME_LIMITS.chars, 600_000);
+  // A subject with more than a hundred notes stays whole: the reference notebooks reach 111.
+  assert.equal(volumes(Array.from({ length: 150 }, (_, i) => note(`n${i}`, "A", 10))).length, 1);
+  assert.equal(volumes(Array.from({ length: 450 }, (_, i) => note(`n${i}`, "A", 10))).length, 2);
+  assert.deepEqual([withAI.chars, notebookLimits(false).chars], [600_000, 3_000_000]);
 });
 
 test("volume titles number with roman numerals only when there are several", () => {
