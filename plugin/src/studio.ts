@@ -521,20 +521,6 @@ export class StudioView extends ItemView {
       };
     }
     const fields = this.page!.createDiv({ cls: "margen-editor-fields" });
-    const writing = fields.createEl("label", { cls: "margen-field" });
-    writing.createSpan({ text: "Redacción" });
-    const writingSelect = writing.createEl("select");
-    for (const [value, option] of Object.entries(writingModes)) writingSelect.createEl("option", { value, text: option.label });
-    writingSelect.value = c.writingMode;
-    writing.createEl("small", { text: writingModes[c.writingMode].description });
-    writingSelect.onchange = () => this.plugin.changeComposer({ writingMode: writingSelect.value as WritingMode });
-    const aids = fields.createEl("label", { cls: "margen-field" });
-    aids.createSpan({ text: "Apoyos para estudiar" });
-    const aidsSelect = aids.createEl("select");
-    for (const [value, option] of Object.entries(studyAids)) aidsSelect.createEl("option", { value, text: option.label });
-    aidsSelect.value = c.studyAids;
-    aids.createEl("small", { text: studyAids[c.studyAids].description });
-    aidsSelect.onchange = () => this.plugin.changeComposer({ studyAids: aidsSelect.value as StudyAids });
     if (this.detected.key !== c.paths.join("\n")) void this.detectLanguage(c.paths);
     if (this.detected.galician || c.language === "gl") {
       const language = fields.createEl("label", { cls: "margen-field" });
@@ -546,13 +532,32 @@ export class StudioView extends ItemView {
         : "Hemos detectado notas en gallego. Con «Notas originales» el texto se conserva; el idioma se aplica a la portada, el índice y los textos de la IA." });
       languageSelect.onchange = () => this.plugin.changeComposer({ language: languageSelect.value as Language });
     }
-    fields.createEl("p", { cls: "margen-hint", text: "La redacción y los apoyos se pueden combinar con ambos tipos de revista. Adaptar el texto o añadir apoyos usa IA. Tus notas del vault no se modifican." });
     const title = fields.createEl("label", { cls: "margen-field" });
     title.createSpan({ text: "Un título para esta lectura" });
     const input = title.createEl("input", { type: "text", placeholder: "Opcional · podemos proponerlo por ti", attr: { maxlength: "160" } });
     input.value = c.title;
     input.oninput = () => { c.title = input.value; void this.plugin.save(); };
-    const intention = fields.createEl("label", { cls: "margen-field" });
+    // Rewriting, study aids and free instructions stay available, outside the main path: notes are read as written.
+    // Open whenever one of them is already in use, so a draft never hides what it will do.
+    const advanced = fields.createEl("details", { cls: "margen-advanced" });
+    advanced.open = adaptsContent(c) || !!c.intent.trim();
+    advanced.createEl("summary", { text: "Opciones avanzadas · redacción y apoyos con IA" });
+    const writing = advanced.createEl("label", { cls: "margen-field" });
+    writing.createSpan({ text: "Redacción" });
+    const writingSelect = writing.createEl("select");
+    for (const [value, option] of Object.entries(writingModes)) writingSelect.createEl("option", { value, text: option.label });
+    writingSelect.value = c.writingMode;
+    writing.createEl("small", { text: writingModes[c.writingMode].description });
+    writingSelect.onchange = () => this.plugin.changeComposer({ writingMode: writingSelect.value as WritingMode });
+    const aids = advanced.createEl("label", { cls: "margen-field" });
+    aids.createSpan({ text: "Apoyos para estudiar" });
+    const aidsSelect = aids.createEl("select");
+    for (const [value, option] of Object.entries(studyAids)) aidsSelect.createEl("option", { value, text: option.label });
+    aidsSelect.value = c.studyAids;
+    aids.createEl("small", { text: studyAids[c.studyAids].description });
+    aidsSelect.onchange = () => this.plugin.changeComposer({ studyAids: aidsSelect.value as StudyAids });
+    advanced.createEl("p", { cls: "margen-hint", text: "La redacción y los apoyos se pueden combinar con ambos tipos de revista. Adaptar el texto o añadir apoyos usa IA. Tus notas del vault no se modifican. Para estudiar una asignatura entera, usa el cuaderno de estudio: clic derecho en su carpeta." });
+    const intention = advanced.createEl("label", { cls: "margen-field" });
     intention.createSpan({ text: "Instrucciones extra (opcional)" });
     const area = intention.createEl("textarea", { placeholder: "Después de cada tema de redes, coloca inmediatamente su examen resuelto. Ordena las parejas de lo básico a lo avanzado.", attr: { rows: "4", maxlength: "2000" } });
     area.value = c.intent;
