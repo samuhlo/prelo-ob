@@ -19,6 +19,8 @@ export type BookTopic = { title: string; subtitle: string; sections: BookSection
 export type BookPart = { title: string; finalReview: boolean; topics: BookTopic[] };
 export type BookPlan = {
   mode: "recipe" | "auto"; title: string; code: string; motto: string; color: string;
+  /** The review edition carries only summaries, self-assessment and the final review. */
+  edition?: "full" | "review";
   parts: BookPart[]; warnings: string[];
   /** Notes of the folder the recipe leaves out. */
   left: string[];
@@ -282,7 +284,7 @@ export type BookRequest = {
 export function bookRequest(book: BookPlan, volume: Set<string>, idOf: (path: string) => string): BookRequest {
   const own = keepOnly(book, volume);
   return {
-    code: book.code, motto: book.motto, color: book.color, edition: "full",
+    code: book.code, motto: book.motto, color: book.color, edition: book.edition ?? "full",
     parts: own.parts.map(part => ({
       title: part.title, final_review: part.finalReview,
       topics: part.topics.map(topic => ({
@@ -291,4 +293,16 @@ export function bookRequest(book: BookPlan, volume: Set<string>, idOf: (path: st
       })),
     })),
   };
+}
+
+/** Edición de repaso: each topic's summary and self-assessment, and the whole final review.
+ *  null when no topic has either: the review would only repeat the final part. */
+export function reviewBook(book: BookPlan): BookPlan | null {
+  const parts = book.parts.map(part => part.finalReview ? part : {
+    ...part,
+    topics: part.topics.map(topic => ({ ...topic, sections: topic.sections.filter(s => s.kind === "resumen" || s.kind === "autoevaluacion") }))
+      .filter(topic => topic.sections.length),
+  }).filter(part => part.topics.length);
+  if (!parts.some(part => !part.finalReview)) return null;
+  return { ...book, title: `${book.title} · Repaso`, edition: "review", parts };
 }

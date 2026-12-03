@@ -216,7 +216,8 @@ def test_galician_edition_sets_language_and_labels(tmp_path):
         assert package.xpath("//*[local-name()='language']/text()") == ["gl"]
         content = book.read("EPUB/text/n_a.xhtml").decode()
         assert 'xml:lang="gl"' in content and "Apoios de estudo" in content and "nota orixinal" in content
-        assert "NESTE CADERNO" in book.read("EPUB/cover.svg").decode()
+        assert book.getinfo("EPUB/cover.jpg").file_size
+    assert "REVISTA DE ESTUDO" in (tmp_path / "cover.svg").read_text()
     assert PublicationRequest(notes=NOTES).language == "es"
 
 
