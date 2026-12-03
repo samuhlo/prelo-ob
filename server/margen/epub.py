@@ -1,5 +1,6 @@
 """EPUB 3 reflowable. Every source keeps its own XHTML and stable provenance."""
 import base64
+import copy
 import hashlib
 import html
 import io
@@ -22,6 +23,11 @@ OPF = "http://www.idpf.org/2007/opf"
 DC = "http://purl.org/dc/elements/1.1/"
 MD = MarkdownIt("commonmark", {"html": False, "breaks": False, "xhtmlOut": True}).enable("table")
 CALLOUT = re.compile(r"^\[!([A-Za-z][\w-]{0,30})\]([-+]?)[ \t]*")
+# Folded callouts of these kinds hide an answer: it waits at the end of the note.
+ANSWER_KINDS = {"question", "help", "faq", "answer", "success", "check", "done"}
+QUESTION_KINDS = {"question", "help", "faq"}
+# «Ver la respuesta» as a title says nothing once the answer is open.
+SEE_ANSWER = re.compile(r"^\s*ver\s+(?:la\s+|a\s+)?(?:respuesta|resposta|soluci)", re.I)
 # Raw HTML stays disabled; these two are the only markup study notes rely on outside code.
 INLINE = re.compile(r"<br\s*/?>|==(?=\S)([^=\n]+?)(?<=\S)==", re.I)
 CSS = """
@@ -53,6 +59,12 @@ blockquote.callout-warning, blockquote.callout-caution, blockquote.callout-atten
 blockquote.callout-danger, blockquote.callout-error, blockquote.callout-failure { border-left-color:#a33d27; background:#f8eeeb; }
 blockquote.callout-question, blockquote.callout-help, blockquote.callout-faq { border-left-color:#3d5aa3; background:#eef1f8; }
 p.callout-title { font-family:sans-serif; font-weight:bold; margin:0 0 0.4em; text-indent:0; }
+.pregunta { margin:0.9em 0 0.4em; }
+p.ver { font-family:sans-serif; font-size:0.9em; margin:0.2em 0 0.9em; text-indent:0; }
+.soluciones h2 { page-break-before:always; }
+.solucion { border-top:1px solid #bbb; padding-top:0.5em; margin-top:0.9em; }
+p.sol-num { font-family:sans-serif; font-weight:bold; text-indent:0; }
+p.volver { font-family:sans-serif; font-size:0.9em; text-align:right; text-indent:0; }
 mark { background:#fff1a8; color:inherit; }
 body.study { font-family:sans-serif; line-height:1.6; }
 .study h2 { border-bottom:1px solid #94b4b4; padding-bottom:0.35em; }
@@ -93,6 +105,7 @@ LABELS = {
            "block": "Bloque", "in_block": "En este bloque", "presentation": "Presentación", "organization": "Cómo se organiza",
            "key_points": "Puntos clave", "glossary": "Glosario", "figures": "Índice de figuras", "figure": "Figura",
            "see": "Ver", "notes": ("nota", "notas"), "ai_made": "Elaborado con IA a partir de tus notas.",
+           "solutions": "Soluciones", "solution": "Solución", "see_solution": "Ver solución", "back": "← Volver a la pregunta",
            "callouts": {"note": "Nota", "info": "Información", "tip": "Consejo", "hint": "Consejo", "success": "Correcto",
                         "check": "Correcto", "done": "Hecho", "question": "Pregunta", "help": "Pregunta", "faq": "Pregunta",
                         "warning": "Atención", "caution": "Atención", "attention": "Atención", "important": "Importante",
@@ -105,6 +118,7 @@ LABELS = {
            "block": "Bloque", "in_block": "Neste bloque", "presentation": "Presentación", "organization": "Como se organiza",
            "key_points": "Puntos clave", "glossary": "Glosario", "figures": "Índice de figuras", "figure": "Figura",
            "see": "Ver", "notes": ("nota", "notas"), "ai_made": "Elaborado con IA a partir das túas notas.",
+           "solutions": "Solucións", "solution": "Solución", "see_solution": "Ver solución", "back": "← Volver á pregunta",
            "callouts": {"note": "Nota", "info": "Información", "tip": "Consello", "hint": "Consello", "success": "Correcto",
                         "check": "Correcto", "done": "Feito", "question": "Pregunta", "help": "Pregunta", "faq": "Pregunta",
                         "warning": "Atención", "caution": "Atención", "attention": "Atención", "important": "Importante",
@@ -239,8 +253,8 @@ def xhtml(title, body, body_class="", language="es"):
 
 
 def callouts(tokens, names):
-    """Obsidian callouts (`> [!type]- Title`) become boxes with a title line. Folded ones are
-    shown open: on paper a question's answer and its explanation stay where they were written."""
+    """Obsidian callouts (`> [!type]- Title`) become boxes with a title line. Folded questions and
+    answers are marked for `solutions`; other folded callouts are shown open where they were written."""
     for index, token in enumerate(tokens):
         if token.type != "paragraph_open" or index < 1 or tokens[index - 1].type != "blockquote_open":
             continue
@@ -254,9 +268,12 @@ def callouts(tokens, names):
         children = inline.children
         cut = next((n for n, c in enumerate(children) if c.type in {"softbreak", "hardbreak"}), len(children))
         title, body = children[:cut], children[cut + 1:]
-        if not "".join(c.content for c in title).strip() and len(title) <= 1:
+        untitled = not "".join(c.content for c in title).strip() and len(title) <= 1
+        if untitled:
             title = [Token("text", "", 0, content=names.get(kind, kind.capitalize()))]
         tokens[index - 1].attrSet("class", f"callout callout-{kind}")
+        if match[2] == "-" and kind in ANSWER_KINDS:
+            tokens[index - 1].attrSet("data-answer", "untitled" if untitled else "titled")
         token.attrSet("class", "callout-title")
         inline.children = title
         if body:
@@ -265,6 +282,52 @@ def callouts(tokens, names):
             tokens.insert(index + 3, Token("inline", "", 0, children=body, content=""))
             tokens.insert(index + 3, Token("paragraph_open", "p", 1, block=True))
     return tokens
+
+
+def solutions(fragment, source_id, labels):
+    """Folded questions and answers: «Ver solución N →» where they were written and the answer
+    at the end of the note, with «← Volver a la pregunta». Answers nested inside one stay open."""
+    found = [n for n in fragment.xpath(".//blockquote[@data-answer]") if not n.xpath("ancestor::blockquote[@data-answer]")]
+    if found:
+        box = etree.SubElement(fragment, "div")
+        box.set("class", "soluciones")
+        etree.SubElement(box, "h2").text = labels["solutions"]
+    for number, node in enumerate(found, 1):
+        ask, answer = f"q_{source_id}_{number}", f"s_{source_id}_{number}"
+        title, titled = node[0], node.get("data-answer") == "titled"
+        kind = node.get("class").removeprefix("callout callout-")
+        see = lhtml.Element("p")
+        see.set("class", "ver")
+        link = etree.SubElement(see, "a", href="#" + answer, id=ask)
+        link.text = f"{labels['see_solution']} {number} →"
+        if titled and kind in QUESTION_KINDS:
+            # The question stays in view; only its answer moves.
+            placeholder = lhtml.Element("div")
+            placeholder.set("class", "pregunta")
+            asked = etree.SubElement(etree.SubElement(placeholder, "p"), "strong")
+            asked.text = title.text
+            asked.extend(copy.deepcopy(child) for child in title)
+            placeholder.append(see)
+        else:
+            placeholder = see
+        if not titled or SEE_ANSWER.match(title.text_content()):
+            title.text = None
+            title[:] = []
+        placeholder.tail = node.tail
+        node.addprevious(placeholder)
+        node.getparent().remove(node)
+        solution = etree.SubElement(box, "div", id=answer)
+        solution.set("class", "solucion")
+        heading = etree.SubElement(solution, "p")
+        heading.set("class", "sol-num")
+        heading.text = f"{labels['solution']} {number}" + (" · " + (title.text or "") if title.text or len(title) else "")
+        heading.extend(list(title))
+        solution.extend(list(node)[1:])
+        back = etree.SubElement(etree.SubElement(solution, "p"), "a", href="#" + ask)
+        back.getparent().set("class", "volver")
+        back.text = labels["back"]
+    for node in fragment.xpath(".//*[@data-answer]"):
+        del node.attrib["data-answer"]
 
 
 def inline_marks(children):
@@ -330,6 +393,7 @@ def render_note(source, hrefs, assets, warnings, labels=LABELS["es"], sections=N
             node.tag = "span"
             node.attrib.clear()
             warnings.append(f"{source.path}: enlace local sin destino exportado ({href[:120]}).")
+    solutions(fragment, source.id, labels)
     for i, node in enumerate(fragment.xpath(".//p | .//h1 | .//h2 | .//h3 | .//li | .//pre")):
         node.set("id", f"b_{source.id}_{i}")
     if sections is not None:

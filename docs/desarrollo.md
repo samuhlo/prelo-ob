@@ -34,7 +34,7 @@ BRAT instala directamente desde las releases. La publicación en el catálogo of
 
 Las pruebas usan directorios temporales, credenciales sintéticas y bases SQLite creadas para cada caso. No ejecutes `scripts/install.py` contra tu vault y servicio de uso diario como sustituto de esas pruebas. `--check` comprueba requisitos y detecta conflictos sin instalar.
 
-Para EPUBCheck usa `scripts/validate_epub.py --checker /ruta/a/epubcheck publicación.epub`. El validador crea un contenedor aislado y copia archivos con `docker cp`; no utiliza montajes del equipo. Las pruebas de USB físico y de arranque de los agentes deben registrarse por separado.
+Para EPUBCheck usa `scripts/validate_epub.py --checker /ruta/a/epubcheck publicación.epub`. `examples/notas` contiene una asignatura ficticia con la forma de un vault de estudio (temas, resúmenes, cuestionarios, prácticas, chuleta y glosario); `cd server && uv run python ../scripts/build_example.py --output ../data/example` genera con ella un cuaderno de muestra para validarlo. Nunca uses notas reales en CI. El validador crea un contenedor aislado y copia archivos con `docker cp`; no utiliza montajes del equipo. Las pruebas de USB físico y de arranque de los agentes deben registrarse por separado.
 
 El formato de datos y el identificador de plugin mantienen `margen` por compatibilidad. Un cambio visual o de nombre no debe convertirse en una migración de datos ni de identificadores.
 

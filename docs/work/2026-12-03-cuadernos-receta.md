@@ -1,0 +1,47 @@
+# Cuadernos de estudio como los de referencia
+
+Estado: activo · Rama: feat/soluciones-al-final · Tests: `npm test`, `npm run build` (plugin); `uv run pytest`, `uv run pytest ../tests` (servicio)
+Autorización: implementación del plan por fases aprobado el 2026-12-03 («Dale, y todo lo recomendado por ti a las 5»), una rama y un PR por fase. Sin instalar contra el servicio personal; sin escribir en el vault.
+Objetivo: que el cuaderno de estudio produzca libros como los del generador de referencia (`data/referencia_cuadernos/`, privado): parte → tema → sección → nota, soluciones al final, kepub y receta en el vault, sin perder la cola USB, la biblioteca ni los subrayados enlazados.
+Siguiente: F2 · receta y estructura.
+
+## Pedidos
+
+1. «Agrupación por tema, no por carpeta» y «parte → tema → sección → nota», con el orden fijo de secciones (resumen para el examen, autoevaluación, para entender la práctica, prácticas y entregas, para consultar) y una parte final de repaso (chuleta, glosario, simulacro) → `plugin/src/notebook.ts`, `main.ts`, `studio.ts`, `models.py`, `editor.py`, `epub.py` → un cuaderno de `examples/notas` con receta sale con esas partes, temas y secciones, en ese orden.
+2. Soluciones al final: «cada pregunta lleva “Ver solución →” y las soluciones van al final del capítulo, con “← Volver a la pregunta”», solo en callouts plegados de pregunta o solución → `epub.py` (`callouts`, `solutions`) → prueba de `test_study_render.py` y EPUB de ejemplo.
+3. Kepub con `koboSpan`, encontrando la nota de origen («un mapa de span a bloque guardado en la ficha de la edición, o un respaldo por archivo y texto»); si no es fiable, detrás de una opción → `epub.py`, `highlights.py`, `library.py`, `native.py`, `main.ts` → subrayados sintéticos de kepub resuelven su nota en `test_library_usb.py`/`test_pipeline.py`.
+4. Límites: «prefiere un tope por tamaño del EPUB final antes que por número de notas» → `models.py`, `notebook.ts`, `app.py` → MP5161 (unos 590.000 caracteres, 49 notas) cabe en un tomo.
+5. Portada JPEG 1264×1680 en lugar de SVG → `epub.py`, `design.py` → `cover-image` es JPEG.
+6. IA desactivada por defecto si el vault trae resúmenes, chuleta, glosario o simulacros → `main.ts`, `studio.ts`.
+7. EPUB externos: título del OPF y nombre Unicode seguro (sin «importación a biblioteca», decisión 3) → `kobo.py` → `«MP5161 · Repaso»` conserva `·`.
+8. «Nueva versión de este cuaderno»: importar antes los subrayados de la anterior, poner en cola la nueva y pedir la retirada de la anterior → `library.py`, `kobo.py`, `app.py`, `studio.ts`.
+9. Receta de libro en el vault y modo automático por `tema_numero`/`tipo`/`material`; edición completa y de repaso → plugin y servicio.
+10. Simplificar el camino de estudio: modos de IA de Revista de estudio a «Opciones avanzadas», sin borrar → `studio.ts`.
+11. Con cada fase: pruebas del servicio y del plugin, EPUB de ejemplo de `examples/notas` validado con `scripts/validate_epub.py`; README, `docs/producto.md` y CHANGELOG al día; lista de comprobaciones físicas para el Kobo.
+
+Criterio de éxito: crear el cuaderno de MP5161 desde Obsidian con una receta y obtener la estructura de la referencia (3 partes, 7 temas, 49 notas) en un solo tomo, con los subrayados volviendo a su nota.
+
+## Decisiones
+
+- Receta: bloque ` ```prelo-libro ` en YAML dentro de un `libro.md`; secciones con claves fijas y el orden lo pone Prelo. La receta de MP5161 se deja en `data/` y la copia el usuario al vault.
+- Modos de IA de Revista de estudio: a «Opciones avanzadas»; retirarlos se decidirá aparte.
+- EPUB externos: solo título del OPF y nombre Unicode seguro; sin importación a biblioteca.
+- Kepub: no hay subrayados kepub en el servicio personal (consulta de solo lectura del 2026-12-03), así que el formato de ubicación en kepub se confirma en la primera prueba física; hasta entonces el kepub va detrás de una opción.
+- Soluciones al final en todos los estilos, solo para ediciones nuevas.
+- En el hardware real, la ubicación de un subrayado en EPUB es `EPUB/text/n_<id>.xhtml#point(/1/4/…)`, sin los ids `b_`: la resolución real va por archivo y texto.
+
+## Tareas
+
+- [x] T1 · Soluciones al final y vault de ejemplo — `test_study_render.py` (3 pruebas nuevas, en rojo antes del cambio), suite del servicio 185+38 en verde, EPUB de ejemplo sin errores en EPUBCheck 5.4.0.
+- [ ] T2 · Receta y estructura parte → tema → sección, modo automático, IA desactivada por defecto, límites por tamaño. Blocked by: T1.
+- [ ] T3 · Maquetación: portadas de parte y tema, índice impreso, «Cómo usar este libro», miga, NCX, portada JPEG, edición de repaso. Blocked by: T2.
+- [ ] T4 · Kepub detrás de una opción, mapa de spans y compatibilidad del conector. Blocked by: T3.
+- [ ] T5 · Nueva versión de un cuaderno. Blocked by: T2.
+- [ ] T6 · EPUB externos: título del OPF y nombre Unicode. Blocked by: none.
+- [ ] T7 · Opciones avanzadas en Revista de estudio. Blocked by: none.
+- [ ] T8 · Receta de MP5161 en `data/` y lista de aceptación física en `docs/`. Blocked by: T3, T4, T5.
+
+## Registro
+
+- 2026-12-03 · Petición original: copia literal en `data/referencia_cuadernos/prompt_prelo_cuadernos.md` (privado). Plan aprobado con las cinco recomendaciones.
+- 2026-12-03 · `examples/notas` estaba vacío y fuera de Git: se crea una asignatura ficticia.
