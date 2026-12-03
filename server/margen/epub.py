@@ -15,7 +15,7 @@ from markdown_it.token import Token
 from urllib.parse import unquote
 from PIL import Image, ImageDraw
 from .models import PublicationRequest, EditorialPlan, SCREEN_WIDTH
-from .design import cover_jpeg, cover_svg, opener_jpeg
+from .design import COVER_LABELS, section_count, cover_jpeg, cover_svg, jpeg_preview, opener_jpeg, shade, study_cover_jpeg
 
 XHTML = "http://www.w3.org/1999/xhtml"
 EPUB = "http://www.idpf.org/2007/ops"
@@ -97,6 +97,13 @@ p.illustration-caption { display:block; height:auto; font-family:sans-serif; fon
 .notebook .see { font-size:0.85em; color:#475a60; }
 .notebook p.subtitle { font-family:sans-serif; font-size:1.05em; color:#475a60; }
 .notebook p.seccion { font-family:sans-serif; font-weight:bold; color:#256c70; margin:1em 0 0.2em; }
+.portada-interior { text-align:center; padding-top:20%; }
+.portada-interior .codigo { font-family:sans-serif; font-size:1.4em; font-weight:bold; letter-spacing:0.15em; color:#256c70; }
+.indice p.parte { font-family:sans-serif; font-weight:bold; font-size:1.1em; margin:1em 0 0.3em; }
+.indice ul { padding-left:1.1em; }
+.indice li.tema { font-weight:bold; margin-top:0.6em; }
+.indice li.tema li { font-weight:normal; }
+.indice li.sec { list-style:none; font-style:italic; color:#475a60; font-size:0.9em; margin-top:0.3em; }
 """
 
 
@@ -109,6 +116,21 @@ LABELS = {
            "see": "Ver", "notes": ("nota", "notas"), "ai_made": "Elaborado con IA a partir de tus notas.",
            "solutions": "Soluciones", "solution": "Solución", "see_solution": "Ver solución", "back": "← Volver a la pregunta",
            "part": "Parte", "topic": "Tema",
+           "index": "Índice", "how_to": "Cómo usar este libro", "book": "Cuaderno de estudio", "review": "Repaso",
+           "generated": "Generado con Prelo a partir de tu vault el {date}.",
+           "how_to_text": {
+               "intro": "El libro está ordenado en <strong>{parts}</strong> y <strong>{topics}</strong>{final}. Cada tema empieza con una portada que resume lo que contiene y sigue siempre el mismo orden:",
+               "parts": ("parte", "partes"), "topics": ("tema", "temas"), "plus_final": ", más el repaso final",
+               "kinds": {"resumen": "empieza siempre por aquí. Es lo que tienes que saber del tema.",
+                         "autoevaluacion": "cuestionarios para comprobar lo aprendido.",
+                         "entender": "las prácticas explicadas paso a paso y con palabras sencillas.",
+                         "practicas": "las guías y entregas tal como se hicieron.",
+                         "consultar": "los apuntes completos. No hace falta leerlos enteros: úsalos para profundizar en lo que el resumen no aclare."},
+               "final": "La última parte, <strong>Repaso final</strong>, trae {contents}.",
+               "articles": {"chuleta": "la chuleta", "glosario": "el glosario", "simulacro": "el simulacro"}, "and": " y ",
+               "review": "Esta edición de repaso solo lleva resúmenes, autoevaluación y el repaso final; los apuntes y las prácticas están en el cuaderno completo.",
+               "solutions": "<h2>Las soluciones</h2><p>En cuestionarios y repasos, cada pregunta tiene un enlace <em>«Ver solución →»</em>. Intenta responder primero; al tocar el enlace saltas a la solución, al final de la misma nota, y <em>«← Volver a la pregunta»</em> te devuelve donde estabas.</p>",
+               "provenance": "<h2>Procedencia</h2><p>Cada capítulo es una nota de tu vault, sin reescribir. Los enlaces entre notas solo funcionan si la nota de destino está en este libro; si no, aparece el texto sin enlace.</p>"},
            "sections": {"resumen": "Resumen para el examen", "autoevaluacion": "Autoevaluación", "entender": "Para entender la práctica",
                         "practicas": "Prácticas y entregas", "consultar": "Para consultar", "chuleta": "Chuleta final",
                         "glosario": "Glosario", "simulacro": "Simulacro final"},
@@ -126,6 +148,21 @@ LABELS = {
            "see": "Ver", "notes": ("nota", "notas"), "ai_made": "Elaborado con IA a partir das túas notas.",
            "solutions": "Solucións", "solution": "Solución", "see_solution": "Ver solución", "back": "← Volver á pregunta",
            "part": "Parte", "topic": "Tema",
+           "index": "Índice", "how_to": "Como usar este libro", "book": "Caderno de estudo", "review": "Repaso",
+           "generated": "Xerado con Prelo a partir do teu vault o {date}.",
+           "how_to_text": {
+               "intro": "O libro está ordenado en <strong>{parts}</strong> e <strong>{topics}</strong>{final}. Cada tema comeza cunha portada que resume o que contén e segue sempre a mesma orde:",
+               "parts": ("parte", "partes"), "topics": ("tema", "temas"), "plus_final": ", máis o repaso final",
+               "kinds": {"resumen": "comeza sempre por aquí. É o que tes que saber do tema.",
+                         "autoevaluacion": "cuestionarios para comprobar o aprendido.",
+                         "entender": "as prácticas explicadas paso a paso e con palabras sinxelas.",
+                         "practicas": "as guías e entregas tal como se fixeron.",
+                         "consultar": "os apuntamentos completos. Non fai falta lelos enteiros: úsaos para afondar no que o resumo non aclare."},
+               "final": "A última parte, <strong>Repaso final</strong>, trae {contents}.",
+               "articles": {"chuleta": "a chuleta", "glosario": "o glosario", "simulacro": "o simulacro"}, "and": " e ",
+               "review": "Esta edición de repaso só leva resumos, autoavaliación e o repaso final; os apuntamentos e as prácticas están no caderno completo.",
+               "solutions": "<h2>As solucións</h2><p>Nos cuestionarios e repasos, cada pregunta ten unha ligazón <em>«Ver solución →»</em>. Tenta responder primeiro; ao tocar a ligazón saltas á solución, ao final da mesma nota, e <em>«← Volver á pregunta»</em> lévate de volta.</p>",
+               "provenance": "<h2>Procedencia</h2><p>Cada capítulo é unha nota do teu vault, sen reescribir. As ligazóns entre notas só funcionan se a nota de destino está neste libro; se non, aparece o texto sen ligazón.</p>"},
            "sections": {"resumen": "Resumo para o exame", "autoevaluacion": "Autoavaliación", "entender": "Para entender a práctica",
                         "practicas": "Prácticas e entregas", "consultar": "Para consultar", "chuleta": "Chuleta final",
                         "glosario": "Glosario", "simulacro": "Simulacro final"},
@@ -430,18 +467,57 @@ def link_sections(page, sections, hrefs, files_of, notes, warnings):
     return SECTION_LINK.sub(resolve, page)
 
 
-def section_list(items):
-    """Nested <ol> for a note's h2 and h3, as (level, text, href)."""
+def section_tree(items):
+    """A note's h2 and h3, as (level, text, href), nested as index entries (title, href, children)."""
     tree = []
     for level, text, href in items:
         if level == 3 and tree:
-            tree[-1][2].append((text, href))
+            tree[-1][2].append((text, href, []))
         else:
             tree.append((text, href, []))
-    def entry(text, href, children=()):
-        nested = "<ol>" + "".join(entry(*child) for child in children) + "</ol>" if children else ""
-        return f'<li><a href="{href}">{html.escape(text)}</a>{nested}</li>'
-    return "<ol>" + "".join(entry(*item) for item in tree) + "</ol>" if tree else ""
+    return tree
+
+
+def nav_list(entries):
+    """Index entries (title, href relative to text/, children) as nested <ol> items."""
+    return "".join(f'<li><a href="{href}">{html.escape(title)}</a>{"<ol>" + nav_list(children) + "</ol>" if children else ""}</li>'
+                   for title, href, children in entries)
+
+
+def ncx(entries, identifier, title):
+    """The same index as an NCX, which Kobo's reader uses for a kepub's table of contents."""
+    order, depth = [0], [1]
+
+    def points(items, level):
+        depth[0] = max(depth[0], level)
+        result = ""
+        for label, href, children in items:
+            order[0] += 1
+            result += (f'<navPoint id="np{order[0]}" playOrder="{order[0]}"><navLabel><text>{html.escape(label)}</text></navLabel>'
+                       f'<content src="text/{html.escape(href, quote=True)}"/>{points(children, level + 1)}</navPoint>')
+        return result
+    body = points(entries, 1)
+    return (f'<?xml version="1.0" encoding="utf-8"?>\n<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">'
+            f'<head><meta name="dtb:uid" content="{identifier}"/><meta name="dtb:depth" content="{depth[0]}"/>'
+            f'<meta name="dtb:totalPageCount" content="0"/><meta name="dtb:maxPageNumber" content="0"/></head>'
+            f'<docTitle><text>{html.escape(title)}</text></docTitle><navMap>{body}</navMap></ncx>')
+
+
+def how_to_use(book, labels):
+    """«Cómo usar este libro»: how the parts, topics and sections of this book read, and where the answers wait."""
+    words = labels["how_to_text"]
+    final = [s.kind for part in book.parts if part.final_review for topic in part.topics for s in topic.sections]
+    kinds = {s.kind for part in book.parts if not part.final_review for topic in part.topics for s in topic.sections}
+    topics = sum(len(part.topics) for part in book.parts if not part.final_review)
+    order = "".join(f'<li><strong>{labels["sections"][kind]}</strong>: {words["kinds"][kind]}</li>'
+                    for kind in ("resumen", "autoevaluacion", "entender", "practicas", "consultar") if kind in kinds)
+    closing = [words["articles"][kind] for kind in dict.fromkeys(final)]
+    joined = closing[0] if len(closing) == 1 else ", ".join(closing[:-1]) + words["and"] + closing[-1] if closing else ""
+    return (f'<h1>{labels["how_to"]}</h1><p>{words["intro"].format(parts=counted(len(book.parts), words["parts"]), topics=counted(topics, words["topics"]), final=words["plus_final"] if final else "")}</p>'
+            + (f"<ol>{order}</ol>" if order else "")
+            + (f'<p>{words["final"].format(contents=joined)}</p>' if final else "")
+            + (f'<p>{words["review"]}</p>' if book.edition == "review" else "")
+            + words["solutions"] + words["provenance"])
 
 
 def number_figures(body, figures, file, title, labels):
@@ -496,14 +572,29 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
     extensions = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
     assets = {}
     cover_art = next((v for v in illustrations if v["placement"] == "cover"), None)
-    preview = cover_svg(plan, now.date().isoformat(), request.style, cover_art, request.language)
-    # Revista 90's carries its cover as a picture; the SVG stays as the library preview.
+    book = request.book if request.style == "notebook" else None
+    # Every cover travels as a JPEG: the Kobo shows it in its library, an SVG one depends on the reader.
+    cover_file, cover_type = "cover.jpg", "image/jpeg"
     if request.style == "retro90":
-        cover_file, cover_type = "cover.jpg", "image/jpeg"
+        preview = cover_svg(plan, now.date().isoformat(), request.style, cover_art, request.language)
         cover = cover_jpeg(plan, now.date().isoformat(), cover_art, request.language)
     else:
-        cover_file, cover_type, cover = "cover.svg", "image/svg+xml", preview
-    files = {"EPUB/style.css": CSS, "EPUB/" + cover_file: cover}
+        cover_words = COVER_LABELS[request.language]
+        if book:
+            topics = sum(len(part.topics) for part in book.parts if not part.final_review)
+            count = f'{counted(topics, cover_words["topics"])} · {cover_words["review_contents" if book.edition == "review" else "full"]}'
+        else:
+            count = section_count(len(plan.chapters), cover_words)
+        cover = study_cover_jpeg(plan.title, now.date().isoformat(), "book" if book else request.style,
+                                 book.code if book else "", book.motto if book and book.motto else plan.subtitle,
+                                 book.color if book else "", count, bool(book and book.edition == "review"), request.language)
+        preview = jpeg_preview(cover, f'{cover_words["book" if book else request.style]} · {plan.title}')
+    style = CSS
+    if book and book.color:
+        dark = shade(book.color, 0.6)
+        style += (f".notebook .eyebrow, .notebook p.seccion, .portada-interior .codigo, .indice p.parte a {{ color:{dark}; }}\n"
+                  f".study h2 {{ border-bottom-color:{book.color}; }}\n")
+    files = {"EPUB/style.css": style, "EPUB/" + cover_file: cover}
     manifest_items = [
         ("css", "style.css", "text/css", ""),
         ("cover-image", cover_file, cover_type, "cover-image"),
@@ -538,7 +629,6 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
         image_file = "art/" + illustration["id"] + ".jpg"
         files["EPUB/" + image_file] = base64.b64decode(illustration["data"], validate=True)
         manifest_items.append(("art_" + illustration["id"], image_file, "image/jpeg", ""))
-    book = request.book if notebook else None
     entries = []
     for index, chapter in enumerate(plan.chapters, 1):
         for source_id in chapter.source_ids:
@@ -626,7 +716,7 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
         points = "".join(f"<li>{html.escape(point)}</li>" for point in frame.key_points)
         add_page(f"clave-{number}", labels["key_points"], f'<p class="eyebrow">{labels["topic" if book else "block"]} {number} · {html.escape(chapter.title)}</p>'
                  f'<h1>{labels["key_points"]}</h1>{ai_made(labels)}<ul>{points}</ul>')
-        toc[id(chapter)][2].append(f'<li><a href="clave-{number}.xhtml">{labels["key_points"]}</a></li>')
+        toc[id(chapter)][2].append((labels["key_points"], f"clave-{number}.xhtml", []))
 
     current = None
     for group in groups:
@@ -696,10 +786,9 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
             })
             target = opener_hrefs.get(source_id, hrefs[source_id])
             # Study editions also list each note's sections; a magazine keeps its index short.
-            contents = section_list([(level, text, f"{files_of[source_id]}#{anchor}") for level, text, anchor in headings[source_id]]
-                                    ) if request.style != "retro90" else ""
-            toc.setdefault(id(chapter), [chapter.title, target, []])[2].append(
-                f'<li><a href="{target}">{html.escape(entry["title"])}</a>{contents}</li>')
+            contents = section_tree([(level, text, f"{files_of[source_id]}#{anchor}") for level, text, anchor in headings[source_id]]
+                                    ) if request.style != "retro90" else []
+            toc.setdefault(id(chapter), [chapter.title, target, []])[2].append((entry["title"], target, contents))
         href = "text/" + files_of[group[0]["id"]]
         files["EPUB/" + href] = xhtml(group[0]["title"], "".join(sections), page_class, request.language)
         manifest_items.append(("n_" + group[0]["id"], href, "application/xhtml+xml", ""))
@@ -713,32 +802,55 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
                  f'{paragraphs(plan.frame.presentation)}<h2>{labels["organization"]}</h2><ol>{blocks}</ol>')
         # The presentation opens the book, right after its index.
         spine.insert(2, spine.pop())
-        head.append(("presentacion.xhtml", labels["presentation"]))
+        head.append((labels["presentation"], "presentacion.xhtml", []))
     if notebook and plan.frame and plan.frame.glossary:
         terms = "".join(f'<dt>{html.escape(e.term)}</dt><dd>{html.escape(e.definition)} <span class="see">{labels["see"]}: '
                         + ", ".join(f'<a href="{hrefs[i]}">{html.escape(titles[i])}</a>' for i in e.source_ids if i in hrefs)
                         + "</span></dd>" for e in plan.frame.glossary)
         add_page("glosario", labels["glossary"], f'<h1>{labels["glossary"]}</h1>{ai_made(labels)}<dl>{terms}</dl>')
-        tail.append(("glosario.xhtml", labels["glossary"]))
+        tail.append((labels["glossary"], "glosario.xhtml", []))
     if figures:
         items = "".join(f'<li><a href="{href}">{labels["figure"]} {number}{" · " + html.escape(caption) if caption else ""} · {html.escape(title)}</a></li>'
                         for number, caption, href, title in figures)
         add_page("figuras", labels["figures"], f'<h1>{labels["figures"]}</h1><ol>{items}</ol>')
-        tail.append(("figuras.xhtml", labels["figures"]))
+        tail.append((labels["figures"], "figuras.xhtml", []))
     for name in [n for n in files if n.startswith("EPUB/text/n_")]:
         files[name] = link_sections(files[name], headings, hrefs, files_of, notes, warnings)
-    def toc_entry(title, target, items):
-        return f'<li><a href="{target}">{html.escape(title)}</a>{"<ol>" + "".join(items) + "</ol>" if items else ""}</li>'
-    # A book nests its topics inside their parts.
-    body_toc = ("".join(toc_entry(title, target, [toc_entry(*toc[c]) for c in chapters]) for title, target, chapters in parts_toc.values())
-                if book else "".join(toc_entry(*entry) for entry in toc.values()))
+    if book:
+        # A book opens like the reference notebooks: cover, title page, printed index and how to use it.
+        date = now.strftime("%d/%m/%Y")
+        add_page("titulo", plan.title, '<div class="portada-interior">' + (f'<p class="codigo">{html.escape(book.code)}</p>' if book.code else "")
+                 + f'<h1>{html.escape(plan.title)}</h1>' + (f'<p>{html.escape(book.motto)}</p>' if book.motto else "")
+                 + f'<hr/><p>{labels["book"]}{" · " + labels["review"] if book.edition == "review" else ""}</p>'
+                 f'<p>{labels["generated"].format(date=date)}</p></div>')
+        printed, number = "", 0
+        for part_number, part in enumerate(book.parts, 1):
+            printed += f'<p class="parte"><a href="parte-{part_number}.xhtml">{labels["part"]} {part_number} · {html.escape(part.title)}</a></p><ul>'
+            for topic in part.topics:
+                number += 1
+                printed += f'<li class="tema"><a href="tema-{number}.xhtml">{labels["topic"]} {number} · {html.escape(topic.title)}</a><ul>'
+                for section in topic.sections:
+                    printed += f'<li class="sec">{html.escape(section_label(section))}</li>' + "".join(
+                        f'<li><a href="{hrefs[i]}">{html.escape(titles[i])}</a></li>' for i in section.source_ids)
+                printed += "</ul></li>"
+            printed += "</ul>"
+        add_page("indice", labels["index"], f'<div class="indice"><h1>{labels["index"]}</h1>{printed}</div>')
+        add_page("uso", labels["how_to"], how_to_use(book, labels))
+        front = ["cover", "titulo", "indice", "uso"]
+        # The navigation document stays in the manifest; the printed index replaces it in reading order.
+        spine[:] = front + [name for name in spine if name not in front and name != "nav"]
+        head[:0] = [(labels["index"], "indice.xhtml", []), (labels["how_to"], "uso.xhtml", [])]
+        # A book nests its topics inside their parts.
+        body = [(title, target, [toc[c] for c in chapters]) for title, target, chapters in parts_toc.values()]
+    else:
+        body = list(toc.values())
+    entries = head + body + tail
     files["EPUB/text/nav.xhtml"] = xhtml(labels["toc"],
         f'<p class="eyebrow">{labels["issue"]}</p><h1>{html.escape(plan.title)}</h1>'
         f'<p>{html.escape(plan.subtitle)}</p><nav epub:type="toc" id="toc"><h2>{labels["toc"]}</h2><ol>'
-        + "".join(f'<li><a href="{target}">{html.escape(title)}</a></li>' for target, title in head)
-        + body_toc
-        + "".join(f'<li><a href="{target}">{html.escape(title)}</a></li>' for target, title in tail)
-        + "</ol></nav>", page_class, request.language)
+        + nav_list(entries) + "</ol></nav>", page_class, request.language)
+    files["EPUB/toc.ncx"] = ncx(entries, "urn:uuid:" + edition_id, plan.title)
+    manifest_items.append(("ncx", "toc.ncx", "application/x-dtbncx+xml", ""))
     package = etree.Element(f"{{{OPF}}}package", nsmap={None: OPF}, version="3.0",
                             attrib={"unique-identifier": "pub-id", "xml:lang".replace("xml:", "{http://www.w3.org/XML/1998/namespace}"): request.language})
     metadata = etree.SubElement(package, "metadata", nsmap={"dc": DC})
@@ -755,7 +867,7 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
         if properties:
             attrs["properties"] = properties
         etree.SubElement(manifest, "item", **attrs)
-    spine_el = etree.SubElement(package, "spine")
+    spine_el = etree.SubElement(package, "spine", toc="ncx")
     for id_ in spine:
         etree.SubElement(spine_el, "itemref", idref=id_)
     files["EPUB/package.opf"] = etree.tostring(package, encoding="utf-8", xml_declaration=True)

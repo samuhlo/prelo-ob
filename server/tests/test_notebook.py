@@ -230,7 +230,8 @@ def test_a_notebook_draft_keeps_its_folder_and_the_cover_names_the_notebook(clie
     draft = client.get("/v1/drafts", headers=AUTH).json()[0]
     assert draft["folder"] == "Máster/MP5161" and draft["style"] == "notebook" and len(draft["paths"]) == 150
     record, epub = publish(client)
-    assert "CUADERNO DE UNIDAD" in epub.read("EPUB/cover.svg").decode() and record["style"] == "notebook"
+    preview = client.get(f"/v1/publications/{record['id']}/cover", headers=AUTH).text
+    assert "CUADERNO DE UNIDAD" in preview and "EPUB/cover.jpg" in epub.namelist() and record["style"] == "notebook"
 
 
 def picture(fmt, size, mode="RGB"):

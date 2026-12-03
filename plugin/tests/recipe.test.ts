@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { autoBook, bookPaths, bookRequest, keepOnly, parseRecipe, recipeBook, recipeSource, topicKeys, NoteInfo } from "../src/recipe";
+import { autoBook, bookPaths, bookRequest, keepOnly, parseRecipe, recipeBook, recipeSource, reviewBook, topicKeys, NoteInfo } from "../src/recipe";
 
 const UNIT = "Máster/MP5161";
 const at = (path: string) => `${UNIT}/${path}`;
@@ -141,4 +141,18 @@ test("a book keeps only the notes still selected, and each volume sends only its
   assert.deepEqual([request.code, request.motto, request.color, request.edition], ["MP5161", "Linux y EC2", "#d97706", "full"]);
   assert.equal(topicKeys(book).get(first[0]), topicKeys(book).get(first[5]));
   assert.notEqual(topicKeys(book).get(first[0]), topicKeys(book).get(bookPaths(book)[6]));
+});
+
+test("the review edition keeps each topic's summary and self-assessment, and the whole final review", () => {
+  const book = recipeBook(parseRecipe(recipeSource(RECIPE)!, yaml), UNIT, VAULT);
+  const review = reviewBook(book)!;
+  assert.equal(review.title, "Recursos de computación en la nube · Repaso");
+  assert.equal(review.edition, "review");
+  assert.deepEqual(review.parts.map(p => [p.title, p.topics.map(t => [t.title, t.sections.map(s => s.kind)])]), [
+    ["Linux para la nube", [["Linux: terminal", ["resumen"]]]],
+    ["Cómputo en AWS", [["EC2", ["resumen", "autoevaluacion"]]]],
+    ["Repaso final", [["Repaso final", ["chuleta", "simulacro"]]]]]);
+  assert.equal(bookRequest(review, new Set(bookPaths(review)), path => path).edition, "review");
+  const onlyNotes = keepOnly(book, new Set(book.parts[0].topics[0].sections.filter(s => s.kind === "consultar").flatMap(s => s.paths)));
+  assert.equal(reviewBook(onlyNotes), null);
 });

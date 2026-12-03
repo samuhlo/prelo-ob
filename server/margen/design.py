@@ -38,9 +38,13 @@ def text_lines(text, x, y, width=32, size=42, leading=None, color="#142b36", wei
 
 
 COVER_LABELS = {
-    "es": {"study": "REVISTA DE ESTUDIO", "notebook": "CUADERNO DE UNIDAD", "contents": "EN ESTE CUADERNO", "section": "sección", "sections": "secciones",
+    "es": {"study": "REVISTA DE ESTUDIO", "notebook": "CUADERNO DE UNIDAD", "book": "CUADERNO DE ESTUDIO", "review": "REPASO",
+           "topics": ("tema", "temas"), "full": "resúmenes, prácticas, apuntes y autoevaluación",
+           "review_contents": "resúmenes, autoevaluación y repaso final", "contents": "EN ESTE CUADERNO", "section": "sección", "sections": "secciones",
            "personal": "EDICIÓN PERSONAL", "tagline": "IDEAS · GUÍAS · LECTURAS"},
-    "gl": {"study": "REVISTA DE ESTUDO", "notebook": "CADERNO DE UNIDADE", "contents": "NESTE CADERNO", "section": "sección", "sections": "seccións",
+    "gl": {"study": "REVISTA DE ESTUDO", "notebook": "CADERNO DE UNIDADE", "book": "CADERNO DE ESTUDO", "review": "REPASO",
+           "topics": ("tema", "temas"), "full": "resumos, prácticas, apuntamentos e autoavaliación",
+           "review_contents": "resumos, autoavaliación e repaso final", "contents": "NESTE CADERNO", "section": "sección", "sections": "seccións",
            "personal": "EDICIÓN PERSOAL", "tagline": "IDEAS · GUÍAS · LECTURAS"},
 }
 
@@ -196,6 +200,50 @@ def cover_jpeg(plan, issue_date, artwork=None, language="es"):
     canvas.lines([labels["tagline"]], 55, 1250, 16, 0, "#c8f3e5")
     canvas.lines([section_count(len(plan.chapters), labels).upper()], 844, 1250, 16, 0, "#c8f3e5", anchor="rs")
     return canvas.jpeg(85)
+
+
+STUDY_COLOR = "#256c70"
+
+
+def shade(colour, factor):
+    return "#" + "".join(f"{round(c * factor):02x}" for c in ImageColor.getrgb(colour))
+
+
+def study_cover_jpeg(title, issue_date, kind="book", code="", motto="", colour="", count="", review=False, language="es"):
+    """Study cover at the Kobo Libra Colour's 1264×1680: a band of the book's colour, its code, title and motto.
+    `kind` names the edition (book, notebook or study); `count` is the line under the rule."""
+    labels = COVER_LABELS[language]
+    colour = colour or STUDY_COLOR
+    dark = shade(colour, 0.45)
+    canvas = Canvas(632, 840, 2.0)
+    canvas.gradient(0, 0, 632, 840, [(0, colour, 1), (1, dark, 1)])
+    canvas.box(0, 0, 632, 6, "#ffffff", 0.35)
+    canvas.lines([labels[kind] + (" · " + labels["review"] if review and not code else "")], 48, 92, 18, 0, "#ffffff", "700")
+    top = 128
+    if code:
+        width = max(150, 30 + 22 * len(code))
+        canvas.panel(48, top, width, 58, 10, "#ffffff")
+        canvas.lines([code], 48 + width / 2, top + 42, 34, 0, dark, "900", anchor="ms")
+        if review:
+            canvas.panel(48 + width + 14, top, 150, 58, 10, dark, "#ffffff", 3)
+            canvas.lines([labels["review"]], 48 + width + 89, top + 40, 26, 0, "#ffffff", "900", anchor="ms")
+    canvas.box(48, 290, 70, 5, "#ffffff")
+    lines = wrapped(title, 16, 5)
+    size = 52 if len(lines) <= 3 else 44
+    canvas.lines(lines, 48, 360, size, size * 1.14, "#ffffff", "700")
+    canvas.lines(wrapped(motto, 34, 4), 50, 382 + len(lines) * size * 1.14, 20, 26, "#f2f2f2")
+    canvas.box(48, 740, 536, 1, "#ffffff", 0.6)
+    canvas.lines(["/".join(reversed(issue_date.split("-")))], 48, 772, 19, 0, "#ffffff")
+    canvas.lines(wrapped(count, 60, 2), 48, 800, 17, 22, "#e8e8e8")
+    return canvas.jpeg(88)
+
+
+def jpeg_preview(picture, label):
+    """Library preview: the cover picture itself inside an SVG, as the plugin shows previews, named by `label`."""
+    data = base64.b64encode(picture).decode()
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1264" height="1680" '
+            f'viewBox="0 0 1264 1680"><title>{html.escape(label)}</title><image width="1264" height="1680" '
+            f'href="data:image/jpeg;base64,{data}" xlink:href="data:image/jpeg;base64,{data}"/></svg>')
 
 
 def opener_jpeg(eyebrow, title, art):

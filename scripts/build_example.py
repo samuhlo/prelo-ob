@@ -44,7 +44,7 @@ def title_of(text: str, path: Path) -> str:
 
 
 def resolve_book(notes: list[dict]):
-    """The book as the plugin resolves it from the folder."""
+    """The full book and its review edition, as the plugin resolves them from the folder."""
     recipe_note = UNIT / "libro.md"
     block = RECIPE.search(recipe_note.read_text(encoding="utf-8")) if recipe_note.exists() else None
     payload = {"unit": vault_path(UNIT), "recipe": yaml.safe_load(block[1]) if block else None, "notes": notes}
@@ -93,20 +93,21 @@ def main():
         text = path.read_text(encoding="utf-8")
         match = FRONTMATTER.match(text)
         notes.append({"path": vault_path(path), "frontmatter": yaml.safe_load(match[1]) if match else {}, "title": title_of(text, path)})
-    book = resolve_book(notes)
-    order = [p for part in book["parts"] for topic in part["topics"] for section in topic["sections"] for p in section["paths"]]
-    sources, assets = prepare([VAULT / path for path in order])
-    request = PublicationRequest(
-        title=book["title"], style="notebook", preserve_order=True, notes=[sources[p] for p in order], assets=assets,
-        book={"code": book["code"], "motto": book["motto"], "color": book["color"], "parts": [
-            {"title": part["title"], "final_review": part["finalReview"], "topics": [
-                {"title": topic["title"], "subtitle": topic["subtitle"], "sections": [
-                    {"kind": s["kind"], "detail": s["detail"], "source_ids": [sources[p]["id"] for p in s["paths"]]}
-                    for s in topic["sections"]]} for topic in part["topics"]]} for part in book["parts"]]})
-    record = build_epub(request, plan_publication(request), "00000000-0000-4000-8000-000000000001", args.output)
-    print(args.output / record["filename"])
-    for warning in book["warnings"] + record["warnings"]:
-        print("aviso:", warning)
+    resolved = resolve_book(notes)
+    for number, book in enumerate(filter(None, [resolved["book"], resolved["review"]]), 1):
+        order = [p for part in book["parts"] for topic in part["topics"] for section in topic["sections"] for p in section["paths"]]
+        sources, assets = prepare([VAULT / path for path in order])
+        request = PublicationRequest(
+            title=book["title"], style="notebook", preserve_order=True, notes=[sources[p] for p in order], assets=assets,
+            book={"code": book["code"], "motto": book["motto"], "color": book["color"], "edition": book.get("edition") or "full", "parts": [
+                {"title": part["title"], "final_review": part["finalReview"], "topics": [
+                    {"title": topic["title"], "subtitle": topic["subtitle"], "sections": [
+                        {"kind": s["kind"], "detail": s["detail"], "source_ids": [sources[p]["id"] for p in s["paths"]]}
+                        for s in topic["sections"]]} for topic in part["topics"]]} for part in book["parts"]]})
+        record = build_epub(request, plan_publication(request), f"00000000-0000-4000-8000-00000000000{number}", args.output)
+        print(args.output / record["filename"])
+        for warning in book["warnings"] + record["warnings"]:
+            print("aviso:", warning)
 
 
 if __name__ == "__main__":

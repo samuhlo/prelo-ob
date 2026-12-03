@@ -10,7 +10,7 @@ import { matchesSearch, movePath, noteTitle } from "./selection";
 import { appendPreloLogo } from "./brand";
 import { writingModes, studyAids, languages, WritingMode, StudyAids, Language, adaptsContent, needsEditorialAI, looksGalician } from "./editorial";
 import { blockOf } from "./notebook";
-import { bookPaths, keepOnly, RECIPE_FILE, SECTION_LABELS, BookPlan } from "./recipe";
+import { bookPaths, keepOnly, RECIPE_FILE, reviewBook, SECTION_LABELS, BookPlan } from "./recipe";
 
 export const STUDIO_TYPE = "margen-studio";
 export const MARGEN_ICON = "margen-magazine";
@@ -23,6 +23,8 @@ export type Composer = {
   // Unset means: follow the language detected in the selected notes.
   language?: Language;
   useAI: boolean; sendToKobo: boolean; step: 1 | 2; draftId?: string;
+  // Cuaderno por temas: also publish its review edition. Unset means yes.
+  review?: boolean;
   // A magazine is being prepared; otherwise Preparar revista shows the start screen.
   active: boolean;
 };
@@ -457,6 +459,14 @@ export class StudioView extends ItemView {
     const own = book?.parts.some(part => part.topics.some(topic => topic.sections.some(s => ["resumen", "chuleta", "glosario"].includes(s.kind))));
     aiCopy.createEl("small", { text: (own ? "Tu vault ya trae resúmenes, chuleta o glosario, y el cuaderno los usa: no hace falta IA. " : "")
       + "Añade una presentación, una entrada y los puntos clave de cada " + (book ? "tema" : "bloque") + " y un glosario que remite a tus notas, marcados como elaborados con IA. Tus notas no se reescriben." });
+    if (book && reviewBook(book)) {
+      const review = fields.createEl("label", { cls: "margen-toggle-row" });
+      const both = review.createEl("input", { type: "checkbox" }); both.checked = c.review !== false;
+      both.onchange = () => this.plugin.changeComposer({ review: both.checked });
+      const reviewCopy = review.createDiv();
+      reviewCopy.createEl("strong", { text: "Crear también la edición de repaso" });
+      reviewCopy.createEl("small", { text: "Un segundo libro, «· Repaso», con los resúmenes y la autoevaluación de cada tema y el repaso final." });
+    }
     const delivery = fields.createEl("label", { cls: "margen-toggle-row" });
     const send = delivery.createEl("input", { type: "checkbox" }); send.checked = c.sendToKobo;
     send.onchange = () => { c.sendToKobo = send.checked; void this.plugin.save(); };
@@ -605,7 +615,8 @@ export class StudioView extends ItemView {
       this.progress = "Preparando tus notas…"; this.renderProgress();
       try {
         const report = (message: string) => { this.progress = message; this.renderProgress(); };
-        const result = c.style === "notebook" ? (await this.plugin.createNotebook(c, language, report)).pop()! : await this.plugin.createPublication({
+        const created = c.style === "notebook" ? await this.plugin.createNotebook(c, language, report) : [];
+        const result = c.style === "notebook" ? created[0] : await this.plugin.createPublication({
           title: c.title, intent: c.intent, preserve_order: c.preserveOrder, style: c.style, use_ai: needsEditorialAI(c),
           writing_mode: c.writingMode, study_aids: c.studyAids, language,
           artwork: c.style === "retro90" ? "generated" : "none", send_to_kobo: c.sendToKobo, ...await this.plugin.prepare(chosen),
@@ -617,7 +628,9 @@ export class StudioView extends ItemView {
         await this.plugin.save();
         this.plugin.updateRibbon();
         this.tab = "library"; await this.refresh(true);
-        new Notice(`«${result.title}» está ${c.style === "notebook" ? "listo" : "lista"}${c.sendToKobo ? " y en la cola del Kobo" : ""}.`);
+        const more = created.length - 1;
+        new Notice(more ? `«${result.title}» y ${more} ${more === 1 ? "edición más están listas" : "ediciones más están listas"}${c.sendToKobo ? " y en la cola del Kobo" : ""}.`
+          : `«${result.title}» está ${c.style === "notebook" ? "listo" : "lista"}${c.sendToKobo ? " y en la cola del Kobo" : ""}.`);
       } catch (error) { this.render(); throw error; }
     });
     if (!this.closed && this.tab === "compose") this.render();

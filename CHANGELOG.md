@@ -6,6 +6,9 @@
 - Cada parte y cada tema se abren con su portada; la del tema lista sus secciones. Cada nota va en su propio archivo con «Tema N · tema · sección» encima del título, y el índice del lector anida partes, temas y notas.
 - El cuaderno sale sin IA por defecto: los resúmenes, la chuleta y el glosario del vault ocupan su lugar. Con IA, la presentación y los puntos clave acompañan a cada tema y nunca reordenan un libro con receta.
 - Un tomo sin IA admite hasta 400 notas y 3.000.000 de caracteres; lo limitan sobre todo los 32 MB de imágenes de cada petición. Con IA se mantiene el tope de 600.000 caracteres. Una asignatura de más de 100 notas ya no falla al registrar sus notas.
+- El cuaderno por temas abre con portada interior, índice impreso por partes, temas y secciones, y «Cómo usar este libro». Con él se crea también una **edición de repaso** («· Repaso») con el resumen y la autoevaluación de cada tema y el repaso final; se puede desactivar.
+- Las portadas de los cuadernos y de Revista de estudio viajan como JPEG de 1264×1680, como ya hacía Revista 90's, y la vista previa de la biblioteca es la misma imagen. La del cuaderno lleva el código, el lema y el color de la receta.
+- Todas las ediciones llevan además `toc.ncx`, el índice que usa el lector del Kobo.
 - Los cuadernos por temas necesitan el servicio 1.2.0; con uno anterior, Prelo pide actualizar el servidor.
 - Las respuestas ya no se ven antes de tiempo. En cuestionarios y preguntas rápidas, cada callout plegado de pregunta o respuesta (`question`, `faq`, `help`, `answer`, `success`, `check`, `done`) deja «Ver solución N →» donde estaba y lleva la respuesta al final de su nota, con «← Volver a la pregunta». Las preguntas plegadas conservan el enunciado a la vista. Los demás callouts plegados siguen abiertos en su sitio. Se aplica a todas las ediciones nuevas; las ya creadas no cambian.
 

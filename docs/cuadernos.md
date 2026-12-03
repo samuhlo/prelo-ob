@@ -48,7 +48,11 @@ repaso_final:
 
 ## En el Kobo
 
-Cada tema se abre con una portada que lista sus secciones; cada parte, con la lista de sus temas. Cada nota va en su propio archivo, con una línea «Tema N · tema · sección» encima del título. El índice del lector anida partes, temas y notas.
+El libro empieza con una portada en JPEG de 1264×1680 (código, título, lema y color de la receta), una portada interior, el índice impreso por partes, temas y secciones y «Cómo usar este libro», que explica el orden de las secciones que trae ese libro y cómo funcionan las soluciones. Cada tema se abre con una portada que lista sus secciones; cada parte, con la lista de sus temas. Cada nota va en su propio archivo, con una línea «Tema N · tema · sección» encima del título. El índice del lector (también como `toc.ncx`, el que usa el Kobo) anida partes, temas y notas.
+
+## Edición de repaso
+
+Con **Crear también la edición de repaso** (activada por defecto), Prelo publica un segundo libro, «· Repaso», con el resumen y la autoevaluación de cada tema y la parte de repaso final. Su portada y su «Cómo usar este libro» lo indican. Si ningún tema tiene resumen ni autoevaluación, no se crea.
 
 En cuestionarios y preguntas rápidas, los callouts plegados de pregunta o respuesta dejan «Ver solución N →» en su sitio, y la respuesta va al final de la nota con «← Volver a la pregunta».
 

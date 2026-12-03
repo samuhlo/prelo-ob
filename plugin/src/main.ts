@@ -13,7 +13,7 @@ import { BOOK_SERVER, Composer, MARGEN_ICON, STUDIO_TYPE, StudioTab, StudioView 
 import { draftFromComposer, emptyComposer, parkedComposers } from "./session";
 import { addPaths, noteTitle, renamePaths } from "./selection";
 import { blockOf, imageSize, isIndex, notebookLimits, readingPixels, studyOrder, studyRoute, volumes, volumeTitle } from "./notebook";
-import { autoBook, BookPlan, bookPaths, bookRequest, keepOnly, parseRecipe, recipeBook, recipeSource, RECIPE_FILE, topicKeys } from "./recipe";
+import { autoBook, BookPlan, bookPaths, bookRequest, keepOnly, parseRecipe, recipeBook, recipeSource, RECIPE_FILE, reviewBook, topicKeys } from "./recipe";
 import { installPluginFiles, recoverPluginUpdate, UpdateTransaction } from "./installation";
 import { validateConnection, Connection } from "./connection";
 import type { KoboPlace } from "./delivery";
@@ -294,28 +294,34 @@ export default class Prelo extends Plugin {
     const topics = book ? topicKeys(book) : undefined;
     const notes = prepared.notes.map(note => ({ ...note, block: book ? "" : blockOf(note.path, unit) }));
     const pixels = new Map(prepared.assets.map(asset => [asset.id, readingPixels(imageSize(Buffer.from(asset.data, "base64")))]));
-    const parts = volumes(notes.map(note => ({
-      path: note.path, block: topics?.get(note.path) ?? note.block, chars: Array.from(note.markdown).length,
-      assets: [...new Set(Array.from(note.markdown.matchAll(/margen-asset:([\w-]+)/g), match => match[1]))]
-        .filter(id => assets.has(id)).map(id => ({ id, data: assets.get(id)!.data.length, pixels: pixels.get(id)! })),
-    })), notebookLimits(c.useAI));
     const byPath = new Map(notes.map(note => [note.path, note]));
     const title = c.title.trim() || book?.title || unit.split("/").pop() || "Cuaderno de estudio";
     const published: Publication[] = [];
-    for (const [index, part] of parts.entries()) {
-      const label = parts.length > 1 ? `Tomo ${index + 1} de ${parts.length}. ` : "";
-      const ids = new Set(part.flatMap(note => note.assets.map(asset => asset.id)));
-      try {
-        published.push(await this.createPublication({
-          title: volumeTitle(title, index + 1, parts.length), style: "notebook", preserve_order: c.preserveOrder,
-          use_ai: c.useAI, language, send_to_kobo: c.sendToKobo,
-          notes: part.map(note => byPath.get(note.path)!), assets: [...ids].map(id => assets.get(id)!),
-          ...book ? { book: bookRequest(book, new Set(part.map(note => note.path)), path => byPath.get(path)!.id) } : {},
-        }, message => progress(label + message)));
-      } catch (error) {
-        // Earlier volumes are already in the library: say which one failed.
-        if (!label) throw error;
-        throw new Error(label + (error instanceof Error ? error.message : String(error)));
+    // The full book, then its review edition from the same prepared notes.
+    const review = book && c.review !== false ? reviewBook(book) : null;
+    const editions: [BookPlan | null, string][] = [[book, title], ...review ? [[review, `${title} · Repaso`] as [BookPlan, string]] : []];
+    for (const [edition, name] of editions) {
+      const inside = edition ? new Set(bookPaths(edition)) : null;
+      const parts = volumes(notes.filter(note => !inside || inside.has(note.path)).map(note => ({
+        path: note.path, block: topics?.get(note.path) ?? note.block, chars: Array.from(note.markdown).length,
+        assets: [...new Set(Array.from(note.markdown.matchAll(/margen-asset:([\w-]+)/g), match => match[1]))]
+          .filter(id => assets.has(id)).map(id => ({ id, data: assets.get(id)!.data.length, pixels: pixels.get(id)! })),
+      })), notebookLimits(c.useAI));
+      for (const [index, part] of parts.entries()) {
+        const label = (edition?.edition === "review" ? "Repaso. " : "") + (parts.length > 1 ? `Tomo ${index + 1} de ${parts.length}. ` : "");
+        const ids = new Set(part.flatMap(note => note.assets.map(asset => asset.id)));
+        try {
+          published.push(await this.createPublication({
+            title: volumeTitle(name, index + 1, parts.length), style: "notebook", preserve_order: c.preserveOrder,
+            use_ai: c.useAI, language, send_to_kobo: c.sendToKobo,
+            notes: part.map(note => byPath.get(note.path)!), assets: [...ids].map(id => assets.get(id)!),
+            ...edition ? { book: bookRequest(edition, new Set(part.map(note => note.path)), path => byPath.get(path)!.id) } : {},
+          }, message => progress(label + message)));
+        } catch (error) {
+          // Earlier volumes are already in the library: say which one failed.
+          if (!label) throw error;
+          throw new Error(label + (error instanceof Error ? error.message : String(error)));
+        }
       }
     }
     return published;
