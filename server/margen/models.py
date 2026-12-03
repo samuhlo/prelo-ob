@@ -120,6 +120,8 @@ class PublicationRequest(BaseModel):
     notes: list[Source] = Field(min_length=1, max_length=NOTEBOOK_NOTES)
     assets: list[Asset] = Field(default_factory=list, max_length=NOTEBOOK_ASSETS)
     book: Book | None = None
+    # Kobo's own engine: margen-<id>.kepub.epub with koboSpan marks.
+    kepub: bool = False
 
     @model_validator(mode="after")
     def unique_ids_and_size(self):

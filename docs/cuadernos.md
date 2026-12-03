@@ -56,6 +56,10 @@ Con **Crear también la edición de repaso** (activada por defecto), Prelo publi
 
 En cuestionarios y preguntas rápidas, los callouts plegados de pregunta o respuesta dejan «Ver solución N →» en su sitio, y la respuesta va al final de la nota con «← Volver a la pregunta».
 
+## Formato Kobo (kepub)
+
+La opción **Formato Kobo (kepub) · en pruebas** publica el cuaderno como `.kepub.epub`, que el Kobo abre con su propio motor: mejor maquetación y estadísticas por capítulo. Los subrayados vuelven a su nota igual que en un EPUB. Necesita el conector del Mac de esta versión; con uno anterior, el libro espera en la cola. Está desactivada por defecto hasta comprobarla en un Kobo físico.
+
 ## IA
 
 El cuaderno sale sin IA por defecto: los resúmenes, la chuleta y el glosario de tu vault ocupan su lugar. Si la activas, añade una presentación, la entrada y los puntos clave de cada tema y un glosario, marcados como elaborados con IA. Nunca reordena un libro con receta.

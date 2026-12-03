@@ -122,6 +122,7 @@ server/margen/editor.py
 server/margen/epub.py
 server/margen/highlights.py
 server/margen/jobs.py
+server/margen/kepub.py
 server/margen/kobo.py
 server/margen/library.py
 server/margen/models.py
@@ -150,6 +151,7 @@ server/tests/test_storage_recovery.py
 server/tests/test_study_render.py
 server/tests/test_notebook.py
 server/tests/test_book.py
+server/tests/test_kepub.py
 server/tests/test_service_update.py
 server/uv.lock
 tests/test_installation.py

@@ -13,3 +13,8 @@ export function deliveryState(p: Delivered): DeliveryState {
   if (p.on_kobo === "missing") return { text: "Ya no está en el Kobo", tone: "is-warning", resend: true };
   return { text: "Copiada · aparecerá al desconectar el Kobo", tone: "is-queued", resend: false };
 }
+
+/** margen-<id>.epub, or margen-<id>.kepub.epub for Kobo's own reading engine. */
+export function isEditionFile(name: string): boolean {
+  return /^margen-[0-9a-f-]{36}(\.kepub)?\.epub$/.test(name);
+}

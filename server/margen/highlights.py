@@ -6,18 +6,39 @@ from .epub import normalize
 from .models import Highlight
 
 
+# Kobo stores a kepub position as `span#kobo\.12\.3`, sometimes without the escapes.
+KOBO_SPAN = re.compile(r"kobo\\?\.(\d+)\\?\.\d+")
+
+
+def by_span(publication, location):
+    """In a kepub, the note whose article holds the highlighted span's paragraph."""
+    span = KOBO_SPAN.search(location)
+    if not span:
+        return None
+    paragraph = int(span[1])
+    for href, owners in (publication.get("kobo_spans") or {}).items():
+        if PurePosixPath(href).name not in location:
+            continue
+        owner = next((note for start, note in reversed(owners) if start <= paragraph), None)
+        return next((s for s in publication["sources"] if s["id"] == owner), None)
+    return None
+
+
 def resolve(highlight: Highlight, publications: dict):
     volume = unquote(highlight.volume_id)
-    match = re.search(r"margen-([0-9a-f-]{36})\.epub$", volume)
+    match = re.search(r"margen-([0-9a-f-]{36})(?:\.kepub)?\.epub$", volume)
     publication = publications.get(match.group(1)) if match else None
     source = None
     method = "book"
     if publication:
         location = unquote(highlight.content_id + " " + highlight.start_path)
         candidates = [s for s in publication["sources"] if PurePosixPath(s["href"]).name in location]
-        anchored = [s for s in candidates or publication["sources"] if re.search(
+        spanned = by_span(publication, location)
+        anchored = [] if spanned else [s for s in candidates or publication["sources"] if re.search(
             r"(?<![\w-])(?:" + re.escape(s.get("anchor") if isinstance(s.get("anchor"), str) and s["anchor"] else "n_" + s["id"]) + r"|b_" + re.escape(s["id"]) + r"_\d+)(?=$|[^\w.-])", location)]
-        if len(anchored) == 1:
+        if spanned:
+            source, method = spanned, "span"
+        elif len(anchored) == 1:
             source, method = anchored[0], "anchor"
         elif len(candidates) == 1:
             source, method = candidates[0], "chapter"

@@ -2,6 +2,7 @@
 
 Usage, from the checkout:  cd server && uv run python ../scripts/build_example.py --output ../data/example
 Then validate it:          python3 scripts/validate_epub.py data/example/<file>.epub
+With --kepub the editions are margen-<id>.kepub.epub, as the Kobo opens them with its own engine.
 
 The recipe (libro.md) is resolved with the plugin's own code (scripts/example_book.ts, through tsx), so the
 sample covers plugin and service. Obsidian draws Mermaid diagrams before sending them; here they stay as code.
@@ -86,6 +87,7 @@ def prepare(paths: list[Path]):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--kepub", action="store_true")
     args = parser.parse_args()
     files = sorted(UNIT.rglob("*.md"))
     notes = []
@@ -98,7 +100,7 @@ def main():
         order = [p for part in book["parts"] for topic in part["topics"] for section in topic["sections"] for p in section["paths"]]
         sources, assets = prepare([VAULT / path for path in order])
         request = PublicationRequest(
-            title=book["title"], style="notebook", preserve_order=True, notes=[sources[p] for p in order], assets=assets,
+            title=book["title"], style="notebook", preserve_order=True, notes=[sources[p] for p in order], assets=assets, kepub=args.kepub,
             book={"code": book["code"], "motto": book["motto"], "color": book["color"], "edition": book.get("edition") or "full", "parts": [
                 {"title": part["title"], "final_review": part["finalReview"], "topics": [
                     {"title": topic["title"], "subtitle": topic["subtitle"], "sections": [

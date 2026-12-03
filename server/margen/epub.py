@@ -14,6 +14,7 @@ from markdown_it import MarkdownIt
 from markdown_it.token import Token
 from urllib.parse import unquote
 from PIL import Image, ImageDraw
+from .kepub import convert as kepub_page
 from .models import PublicationRequest, EditorialPlan, SCREEN_WIDTH
 from .design import COVER_LABELS, section_count, cover_jpeg, cover_svg, jpeg_preview, opener_jpeg, shade, study_cover_jpeg
 
@@ -558,6 +559,11 @@ def counted(number, words):
     return f"{number} {words[0] if number == 1 else words[1]}"
 
 
+def edition_filename(edition_id, kepub=False):
+    """margen-<id>.epub, or margen-<id>.kepub.epub so the Kobo opens it with its own engine."""
+    return f"margen-{edition_id}{'.kepub' if kepub else ''}.epub"
+
+
 def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str, directory: Path, illustrations=None):
     plan.verify_visuals(request)
     illustrations = illustrations or []
@@ -565,7 +571,7 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
         raise ValueError("Faltan ilustraciones de la edición; no se generará una revista incompleta.")
     directory.mkdir(parents=True, exist_ok=True)
     now = datetime.now(timezone.utc)
-    filename = f"margen-{edition_id}.epub"
+    filename = edition_filename(edition_id, request.kepub)
     warnings = []
     notes = {n.id: n for n in request.notes}
     articles = {a.source_id: a for a in plan.articles}
@@ -868,6 +874,12 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
             attrs["properties"] = properties
         etree.SubElement(manifest, "item", **attrs)
     spine_el = etree.SubElement(package, "spine", toc="ncx")
+    kobo_spans = {}
+    if request.kepub:
+        for name in [n for n in files if n.startswith("EPUB/text/") and n not in {"EPUB/text/cover.xhtml", "EPUB/text/nav.xhtml"}]:
+            files[name], owners = kepub_page(files[name])
+            if owners:
+                kobo_spans[name.removeprefix("EPUB/")] = owners
     for id_ in spine:
         etree.SubElement(spine_el, "itemref", idref=id_)
     files["EPUB/package.opf"] = etree.tostring(package, encoding="utf-8", xml_declaration=True)
@@ -886,6 +898,7 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
         "language": request.language, "preserve_order": request.preserve_order,
         "ai_used": request.use_ai or bool(illustrations), "plan": plan.model_dump(), "sources": source_map,
         "book": book.model_dump() if book else None,
+        "format": "kepub" if request.kepub else "epub", "kobo_spans": kobo_spans,
         "artwork": [{k: v.get(k) for k in ["id", "placement", "source_ids", "concept", "description", "caption", "anchor_heading", "cache_hit"]}
                     for v in illustrations],
         "warnings": list(dict.fromkeys(warnings)),
