@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Las respuestas ya no se ven antes de tiempo. En cuestionarios y preguntas rápidas, cada callout plegado de pregunta o respuesta (`question`, `faq`, `help`, `answer`, `success`, `check`, `done`) deja «Ver solución N →» donde estaba y lleva la respuesta al final de su nota, con «← Volver a la pregunta». Las preguntas plegadas conservan el enunciado a la vista. Los demás callouts plegados siguen abiertos en su sitio. Se aplica a todas las ediciones nuevas; las ya creadas no cambian.
+
 ## 1.1.1 — Beta
 
 - Un EPUB enviado desde Prelo ya no se queda en cola sin llegar nunca al Kobo. Si el último inventario del lector lo hizo un conector anterior a 1.0, el servicio aceptaba subidas y retiradas para su identidad antigua, que el conector actual ya no usa: la orden seguía pendiente y no avisaba. Ahora Prelo pide conectar el Kobo al Mac una vez antes de aceptar el cambio. Al actualizar el servidor, las órdenes atascadas de ese modo pasan a fallidas con un aviso para volver a enviarlas.

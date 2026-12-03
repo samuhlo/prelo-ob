@@ -3,7 +3,7 @@ import io
 import zipfile
 import pytest
 from fastapi.testclient import TestClient
-from lxml import etree
+from lxml import etree, html as lhtml
 from margen.app import app
 
 TOKEN = "study-render-" + "x" * 32
@@ -22,6 +22,15 @@ QUIZ = """# Cuestionario
 
 > [!tip]
 > Repasa el grupo de destino.
+
+> [!question]- ¿Qué servicio añade instancias?
+> **Auto Scaling**, según la demanda.
+
+> [!tip]- Pista plegada
+> Piensa en la demanda.
+
+> [!success] Comprobado
+> Visible desde el principio.
 
 ```text
 > [!success] literal en un bloque de código
@@ -72,18 +81,60 @@ def page(epub, name):
     return etree.fromstring(epub.read("EPUB/text/" + name))
 
 
-def test_callouts_read_as_boxes_with_their_answer_and_explanation_in_place(book):
+def text(node):
+    return " ".join("".join(node.itertext()).split())
+
+
+def test_callouts_read_as_boxes_and_folded_ones_that_are_not_answers_stay_open(book):
     _, epub = book
     quiz = page(epub, "n_a.xhtml")
-    answer, tip = quiz.xpath("//x:blockquote[contains(@class,'callout')]", namespaces=X)
-    assert answer.get("class") == "callout callout-success"
-    title = answer.xpath("x:p[@class='callout-title']", namespaces=X)[0]
-    assert "".join(title.itertext()) == "Respuesta correcta: b" and title.xpath("x:strong", namespaces=X)
-    text = "".join(answer.itertext())
-    assert "Correcta: b." in text and "Idea clave" in text and "[!success]" not in text
-    assert "".join(tip.xpath("x:p[@class='callout-title']", namespaces=X)[0].itertext()) == "Consejo"
+    tip, folded_tip, shown = quiz.xpath("//x:blockquote[contains(@class,'callout')]", namespaces=X)
+    assert text(tip.xpath("x:p[@class='callout-title']", namespaces=X)[0]) == "Consejo"
+    assert folded_tip.get("class") == "callout callout-tip" and "Piensa en la demanda." in text(folded_tip)
+    # An answer callout that is not folded was meant to be seen: it stays where it is.
+    assert shown.get("class") == "callout callout-success" and "Visible desde el principio." in text(shown)
+    assert not shown.xpath("ancestor::x:div[@class='soluciones']", namespaces=X)
     code = "".join(quiz.xpath("//x:pre", namespaces=X)[0].itertext())
     assert "> [!success] literal" in code and "==literal==" in code
+
+
+def test_folded_answers_wait_at_the_end_of_the_note_with_links_both_ways(book):
+    record, epub = book
+    quiz = page(epub, "n_a.xhtml")
+    asks = quiz.xpath("//x:a[starts-with(.,'Ver solución')]", namespaces=X)
+    assert [(a.text, a.get("id"), a.get("href")) for a in asks] == [
+        ("Ver solución 1 →", "q_a_1", "#s_a_1"), ("Ver solución 2 →", "q_a_2", "#s_a_2")]
+    # A folded question keeps the question in view; only its answer moves.
+    question = asks[1].getparent().getparent()
+    assert "¿Qué servicio añade instancias?" in text(question) and "Auto Scaling" not in text(question)
+    solutions = quiz.xpath("//x:div[@class='soluciones']", namespaces=X)
+    assert len(solutions) == 1 and text(solutions[0].xpath("x:h2", namespaces=X)[0]) == "Soluciones"
+    before = text(quiz.xpath("//x:body", namespaces=X)[0]).split("Soluciones")[0]
+    assert "Correcta: b." not in before and "Auto Scaling" not in before
+    first, second = solutions[0].xpath("x:div[@class='solucion']", namespaces=X)
+    assert first.get("id") == "s_a_1" and second.get("id") == "s_a_2"
+    assert text(first.xpath("x:p[@class='sol-num']", namespaces=X)[0]) == "Solución 1 · Respuesta correcta: b"
+    assert first.xpath("x:p[@class='sol-num']/x:strong", namespaces=X)
+    assert "Correcta: b." in text(first) and "Idea clave" in text(first) and "[!success]" not in text(first)
+    assert text(second.xpath("x:p[@class='sol-num']", namespaces=X)[0]) == "Solución 2 · ¿Qué servicio añade instancias?"
+    back = first.xpath(".//x:a[@href='#q_a_1']", namespaces=X)
+    assert back and back[0].text == "← Volver a la pregunta"
+    # The solutions stay part of their note: a highlight there still finds it.
+    volume = f"file:///mnt/onboard/{record['filename']}"
+    found = TestClient(app).post("/v1/highlights/resolve", headers=AUTH, json={"highlights": [{
+        "id": "h", "volume_id": volume, "content_id": volume + "#(0)",
+        "start_path": "EPUB/text/n_a.xhtml#point(/1/4/1/9/2:3)", "text": "La deseada no supera la máxima."}]}).json()
+    assert found["highlights"][0]["source"]["id"] == "a"
+    assert first.xpath(".//*[starts-with(@id,'b_a_')]", namespaces=X)
+
+
+def test_solutions_speak_the_edition_language():
+    from margen.epub import LABELS, render_note
+    from margen.models import Source
+    note = Source(id="q", path="q.md", title="Q", markdown="> [!faq]-\n> Resposta.\n")
+    body, _ = render_note(note, {}, {}, [], LABELS["gl"])
+    assert "Ver solución 1 →" in body and "Solucións" in body and "← Volver á pregunta" in body
+    assert lhtml.fragment_fromstring(body, create_parent="div").xpath(".//p[@class='sol-num']")[0].text == "Solución 1"
 
 
 def test_line_breaks_and_marks_render_outside_code(book):

@@ -105,7 +105,7 @@ Generar una Revista 90's consume la cuota de tu Codex: con N notas se crean N + 
 | PIEZA | QUÉ ES |
 | :--- | :--- |
 | **Vista en Obsidian** | Selección, biblioteca, borradores y cola en una pestaña propia. Los borradores guardan también la redacción, los apoyos y las preferencias de IA y envío. |
-| **EPUB 3** | Portada, índice con los apartados de cada nota, imágenes locales, tablas, código, callouts de Obsidian y esquemas Mermaid convertidos en imagen. Ediciones independientes e identidades estables para conservar la procedencia. |
+| **EPUB 3** | Portada, índice con los apartados de cada nota, imágenes locales, tablas, código, callouts de Obsidian, cuestionarios con «Ver solución →» y las soluciones al final de cada nota, y esquemas Mermaid convertidos en imagen. Ediciones independientes e identidades estables para conservar la procedencia. |
 | **Dos estilos** | **Revista de estudio**, sin IA por defecto. **Revista 90's**, con portada general y una carátula retro por nota mediante Codex. |
 | **Cuaderno de unidad** | Una carpeta entera como libro de estudio: bloques por subcarpeta, ruta de `index.md`, índice de figuras e imágenes al ancho del Kobo. Opcionalmente, presentación, puntos clave y glosario con IA sin tocar tus notas. Se divide en tomos si no cabe en una edición. |
 | **Redacción** | Notas originales (por defecto), revista narrativa, explicación sencilla, paso a paso o repaso rápido. El modo original conserva el cuerpo; los demás adaptan solo el EPUB, se identifican como adaptación con IA y no modifican el vault. Repaso rápido condensa y omite detalles. |
