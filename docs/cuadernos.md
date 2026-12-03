@@ -56,6 +56,14 @@ Con **Crear también la edición de repaso** (activada por defecto), Prelo publi
 
 En cuestionarios y preguntas rápidas, los callouts plegados de pregunta o respuesta dejan «Ver solución N →» en su sitio, y la respuesta va al final de la nota con «← Volver a la pregunta».
 
+## Nueva versión de un cuaderno
+
+Cada edición es un libro distinto en el Kobo, para no sustituir a ciegas un libro subrayado. Cuando cambien tus notas, abre el menú de la edición en la biblioteca → **Nueva versión de este cuaderno**. Prelo vuelve a leer la carpeta y su receta, y cada libro nuevo sustituye a la edición anterior con el mismo título (el completo al completo, el repaso al repaso, cada tomo al suyo).
+
+En la siguiente conexión del Kobo al Mac, el conector importa primero los subrayados de la versión anterior, la retira del lector y copia la nueva. La anterior se queda en la biblioteca, así que sus citas siguen enlazadas a sus notas. Se pierde la posición de lectura de la versión anterior.
+
+Prelo solo pide retirar la anterior si estaba en el Kobo y la nueva viaja en esa misma conexión. Si la nueva no está en cola, o es un kepub que el conector todavía no copia, la anterior se queda y Prelo lo avisa. Las ediciones creadas antes de esta versión no guardan su carpeta: para ellas, crea el cuaderno desde la carpeta y retira la anterior en la pestaña Kobo.
+
 ## Formato Kobo (kepub)
 
 La opción **Formato Kobo (kepub) · en pruebas** publica el cuaderno como `.kepub.epub`, que el Kobo abre con su propio motor: mejor maquetación y estadísticas por capítulo. Los subrayados vuelven a su nota igual que en un EPUB. Necesita el conector del Mac de esta versión; con uno anterior, el libro espera en la cola y Prelo indica que hay que actualizar el conector. Está desactivada por defecto hasta comprobarla en un Kobo físico.

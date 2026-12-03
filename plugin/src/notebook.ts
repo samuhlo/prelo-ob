@@ -154,3 +154,15 @@ export function readingPixels(size: { width: number; height: number } | null): n
   if (size.width <= SCREEN_WIDTH) return size.width * size.height;
   return SCREEN_WIDTH * Math.max(1, Math.round(size.height * SCREEN_WIDTH / size.width));
 }
+
+type Edition = { id: string; title: string; folder?: string | null; created_at: string; replaces?: string | null };
+
+/** Nueva versión: for each title, the newest edition made from this folder that no other edition replaces yet.
+ *  Titles carry the volume («· II») and the review edition («· Repaso»), so each new book finds its own. */
+export function previousVersions(editions: Edition[], folder: string): Record<string, string> {
+  const replaced = new Set(editions.map(e => e.replaces).filter(Boolean));
+  const result: Record<string, string> = {};
+  for (const edition of [...editions].sort((a, b) => b.created_at.localeCompare(a.created_at)))
+    if (edition.folder === folder && !replaced.has(edition.id) && !(edition.title in result)) result[edition.title] = edition.id;
+  return result;
+}

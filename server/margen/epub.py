@@ -899,6 +899,7 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
         "ai_used": request.use_ai or bool(illustrations), "plan": plan.model_dump(), "sources": source_map,
         "book": book.model_dump() if book else None,
         "format": "kepub" if request.kepub else "epub", "kobo_spans": kobo_spans,
+        "folder": request.folder, "replaces": request.replaces or None,
         "artwork": [{k: v.get(k) for k in ["id", "placement", "source_ids", "concept", "description", "caption", "anchor_heading", "cache_hit"]}
                     for v in illustrations],
         "warnings": list(dict.fromkeys(warnings)),

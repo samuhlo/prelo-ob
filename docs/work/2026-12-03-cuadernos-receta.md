@@ -1,9 +1,9 @@
 # Cuadernos de estudio como los de referencia
 
-Estado: activo · Rama: feat/kepub · Tests: `npm test`, `npm run build` (plugin); `uv run pytest`, `uv run pytest ../tests` (servicio)
+Estado: activo · Rama: feat/nueva-version · Tests: `npm test`, `npm run build` (plugin); `uv run pytest`, `uv run pytest ../tests` (servicio)
 Autorización: implementación del plan por fases aprobado el 2026-12-03 («Dale, y todo lo recomendado por ti a las 5»), una rama y un PR por fase. Sin instalar contra el servicio personal; sin escribir en el vault.
 Objetivo: que el cuaderno de estudio produzca libros como los del generador de referencia (`data/referencia_cuadernos/`, privado): parte → tema → sección → nota, soluciones al final, kepub y receta en el vault, sin perder la cola USB, la biblioteca ni los subrayados enlazados.
-Siguiente: F5 · nueva versión de un cuaderno.
+Siguiente: F6 · EPUB externos (título del OPF y nombre Unicode).
 
 ## Pedidos
 
@@ -36,7 +36,7 @@ Criterio de éxito: crear el cuaderno de MP5161 desde Obsidian con una receta y 
 - [x] T2 · Receta y estructura parte → tema → sección, modo automático, IA desactivada por defecto, límites por tamaño — `recipe.test.ts` (6) y `test_book.py` (8) en rojo antes del cambio; la receta de MP5161 sobre el vault real da las mismas 27 secciones y 49 notas, en el mismo orden, que `books.py`; EPUB de ejemplo desde `libro.md` sin errores en EPUBCheck.
 - [x] T3 · Maquetación: índice impreso, «Cómo usar este libro», NCX, portada JPEG, edición de repaso — `test_book.py` (4 nuevas) y `recipe.test.ts` (repaso) en rojo antes del cambio; servicio 197+38, plugin 79+1; ediciones completa y de repaso de ejemplo sin errores en EPUBCheck.
 - [x] T4 · Kepub detrás de una opción, mapa de spans y compatibilidad del conector — `test_kepub.py` (8, incluido el viaje USB con conector sintético); resolución por span y filtro de entregas comprobados quitándolos a mano (3 fallan); `delivery.test.ts` en rojo antes del cambio; servicio 205+38, plugin 80+1; ejemplos kepub sin errores en EPUBCheck.
-- [ ] T5 · Nueva versión de un cuaderno. Blocked by: T2.
+- [x] T5 · Nueva versión de un cuaderno — `test_versions.py` (4, en rojo antes del cambio): en una sola sincronización USB sintética se importa el subrayado de la anterior, se retira y se copia la nueva; sin retirada si la anterior no llegó al Kobo, si la nueva no viaja o es un kepub retenido; `notebook.test.ts` (versiones por título) en rojo antes; servicio 210+38, plugin 82+1.
 - [ ] T6 · EPUB externos: título del OPF y nombre Unicode. Blocked by: none.
 - [ ] T7 · Opciones avanzadas en Revista de estudio. Blocked by: none.
 - [ ] T8 · Receta de MP5161 en `data/` y lista de aceptación física en `docs/`. Blocked by: T3, T4, T5.
@@ -53,3 +53,4 @@ Criterio de éxito: crear el cuaderno de MP5161 desde Obsidian con una receta y 
 - 2026-12-03 · F3: la portada JPEG se aplica también a Revista de estudio; la vista previa de la biblioteca es un SVG que envuelve ese JPEG, para que el plugin anterior la siga mostrando. Los temas de «Cómo usar» no cuentan el repaso final, como la referencia.
 - 2026-12-03 · F4: el conector anuncia `kepub: true` en lugar de comparar versiones, porque el código sigue en 1.1.1 hasta publicar. Párrafos numerados sin huecos, como kepubify; la referencia deja huecos.
 - 2026-12-03 · Revisión de F4: `restore_backup.py` rechazaba una copia con un kepub en cola (corregido, con prueba); un kepub retenido por un conector anterior ya dice que hay que actualizar el conector.
+- 2026-12-03 · F5: la retirada se pide tras guardar y poner en cola la nueva, y solo si viaja en la misma conexión. Cada libro nuevo sustituye al anterior con el mismo título; las ediciones anteriores a F5 no guardan carpeta.

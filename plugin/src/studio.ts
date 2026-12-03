@@ -9,7 +9,7 @@ import { compareVersions, serverUpdatePending } from "./updates";
 import { matchesSearch, movePath, noteTitle } from "./selection";
 import { appendPreloLogo } from "./brand";
 import { writingModes, studyAids, languages, WritingMode, StudyAids, Language, adaptsContent, needsEditorialAI, looksGalician } from "./editorial";
-import { blockOf } from "./notebook";
+import { blockOf, previousVersions } from "./notebook";
 import { bookPaths, keepOnly, RECIPE_FILE, reviewBook, SECTION_LABELS, BookPlan } from "./recipe";
 
 export const STUDIO_TYPE = "margen-studio";
@@ -27,6 +27,8 @@ export type Composer = {
   review?: boolean;
   // Kobo's own reading engine (.kepub.epub), still behind an option until it is checked on a reader.
   kepub?: boolean;
+  // Nueva versión: the edition each new book replaces, by title.
+  replaces?: Record<string, string>;
   // A magazine is being prepared; otherwise Preparar revista shows the start screen.
   active: boolean;
 };
@@ -427,6 +429,8 @@ export class StudioView extends ItemView {
     setIcon(selected.createSpan(), "book-open-text");
     selected.createSpan({ text: `${book ? "Cuaderno por temas" : "Cuaderno de unidad"} · ${c.folder ?? ""}` });
     button(selected, "Revisar notas", () => this.plugin.changeComposer({ step: 1 }));
+    const replaced = Object.keys(c.replaces ?? {}).length;
+    if (replaced) this.page!.createEl("p", { cls: "margen-hint", text: `Nueva versión: al conectar el Kobo se importarán los subrayados de ${replaced === 1 ? "la edición anterior" : `las ${replaced} ediciones anteriores`}, se ${replaced === 1 ? "retirará" : "retirarán"} y se copiará la nueva si está en cola.` });
     const fields = this.page!.createDiv({ cls: "margen-editor-fields" });
     const outline = fields.createDiv({ cls: "margen-field" });
     if (plan?.error) outline.createEl("p", { cls: "margen-hint", text: `Revisa ${RECIPE_FILE}: ${plan.error}` });
@@ -637,6 +641,8 @@ export class StudioView extends ItemView {
         this.plugin.updateRibbon();
         this.tab = "library"; await this.refresh(true);
         const more = created.length - 1;
+        // Nueva versión: what the service did about the editions on the reader.
+        for (const message of new Set(created.map(p => p.replacement).filter((m): m is string => !!m))) new Notice(message, 12000);
         new Notice(more ? `«${result.title}» y ${more} ${more === 1 ? "edición más están listas" : "ediciones más están listas"}${c.sendToKobo ? " y en la cola del Kobo" : ""}.`
           : `«${result.title}» está ${c.style === "notebook" ? "listo" : "lista"}${c.sendToKobo ? " y en la cola del Kobo" : ""}.`);
       } catch (error) { this.render(); throw error; }
@@ -747,6 +753,10 @@ export class StudioView extends ItemView {
       menu.addItem(item => item.setTitle(p.pinned ? "Dejar de conservar" : "Conservar esta edición").setIcon("star").onClick(() => void this.act(p, p.pinned ? "unpin" : "pin")));
       menu.addItem(item => item.setTitle("Guardar EPUB en el vault").setIcon("download").onClick(() => void this.plugin.run(async () => { new Notice("Guardado en " + await this.plugin.saveEpub(p)); })));
       if (queued) menu.addItem(item => item.setTitle("Quitar de la cola").setIcon("list-minus").onClick(() => void this.act(p, "cancel")));
+      const folder = p.folder;
+      if (p.style === "notebook" && folder)
+        menu.addItem(item => item.setTitle("Nueva versión de este cuaderno").setIcon("refresh-cw")
+          .onClick(() => void this.plugin.newVersion(folder, previousVersions(this.library?.publications ?? [], folder))));
       menu.addSeparator();
       menu.addItem(item => item.setTitle("Eliminar EPUB").setIcon("trash-2")
         .setDisabled(p.delivery === "transferring")

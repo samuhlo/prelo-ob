@@ -437,7 +437,9 @@ def dashboard(root):
     seen = inventory(root)
     books = {b["edition"]: b for b in (seen or {}).get("books", []) if b.get("edition")}
     return {"publications": [{**{k: r.get(k) for k in
-            ("id", "title", "subtitle", "created_at", "style", "writing_mode", "study_aids", "filename", "available", "bytes", "pinned", "delivery", "delivered_at", "archived_at")},
+            ("id", "title", "subtitle", "created_at", "style", "writing_mode", "study_aids", "filename", "available", "bytes", "pinned", "delivery", "delivered_at", "archived_at",
+             "folder", "replaces")},
+            "edition": (r.get("book") or {}).get("edition"),
             "on_kobo": on_kobo(r, books, seen), "percent_read": books.get(r["id"], {}).get("percent")}
             for r in catalogue], "storage": storage(root), "device": device_state(root), "issues": issues,
             "kobo": {"at": seen["at"], "books": seen["books"]} if seen else None,

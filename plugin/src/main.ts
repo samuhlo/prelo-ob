@@ -43,6 +43,8 @@ export type Publication = {
   style?: string; writing_mode?: WritingMode; study_aids?: StudyAids;
   available?: boolean; pinned?: boolean; delivery?: string; bytes?: number;
   on_kobo?: KoboPlace | null; percent_read?: number | null;
+  // Cuaderno: its vault folder, the edition it replaces and what the service did about the old one.
+  folder?: string | null; replaces?: string | null; edition?: string | null; replacement?: string;
 };
 type PublicationDetail = Publication & {
   plan: { chapters: { title: string; source_ids: string[] }[] };
@@ -258,7 +260,13 @@ export default class Prelo extends Plugin {
       throw error;
     }
   }
-  async startNotebook(folder: TFolder) {
+  /** Nueva versión de este cuaderno: the folder is read again and each new book replaces its previous edition. */
+  async newVersion(path: string, replaces: Record<string, string>) {
+    const folder = this.app.vault.getAbstractFileByPath(path);
+    if (!(folder instanceof TFolder)) return void new Notice(`La carpeta «${path}» ya no está en este vault.`);
+    await this.startNotebook(folder, replaces);
+  }
+  async startNotebook(folder: TFolder, replaces?: Record<string, string>) {
     if (this.busy) return void new Notice("Espera a que termine la operación actual.");
     let book: BookPlan | null;
     try { book = await this.refreshNotebookPlan(folder); }
@@ -270,7 +278,7 @@ export default class Prelo extends Plugin {
     if (c.paths.length && !(c.style === "notebook" && c.folder === folder.path)) await this.parkComposer(false);
     // The vault's own summaries, cheat sheet and glossary make the AI frame optional: it starts off.
     this.changeComposer({ ...emptyComposer(), active: true, step: 2, style: "notebook", folder: folder.path, paths,
-      title: (book?.title ?? folder.name).slice(0, 160), useAI: false, preserveOrder: routed }, true);
+      title: (book?.title ?? folder.name).slice(0, 160), useAI: false, preserveOrder: routed, replaces }, true);
     await this.openStudio("compose");
   }
   /** One edition per volume: whole topics (or folder blocks) while they fit the service limits. */
@@ -314,6 +322,7 @@ export default class Prelo extends Plugin {
           published.push(await this.createPublication({
             title: volumeTitle(name, index + 1, parts.length), style: "notebook", preserve_order: c.preserveOrder,
             use_ai: c.useAI, language, send_to_kobo: c.sendToKobo, kepub: c.kepub === true,
+            folder: unit, replaces: c.replaces?.[volumeTitle(name, index + 1, parts.length)] ?? "",
             notes: part.map(note => byPath.get(note.path)!), assets: [...ids].map(id => assets.get(id)!),
             ...edition ? { book: bookRequest(edition, new Set(part.map(note => note.path)), path => byPath.get(path)!.id) } : {},
           }, message => progress(label + message)));
