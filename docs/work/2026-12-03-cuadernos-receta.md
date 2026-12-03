@@ -1,9 +1,9 @@
 # Cuadernos de estudio como los de referencia
 
-Estado: activo · Rama: feat/nueva-version · Tests: `npm test`, `npm run build` (plugin); `uv run pytest`, `uv run pytest ../tests` (servicio)
+Estado: activo · Rama: feat/epub-externos · Tests: `npm test`, `npm run build` (plugin); `uv run pytest`, `uv run pytest ../tests` (servicio)
 Autorización: implementación del plan por fases aprobado el 2026-12-03 («Dale, y todo lo recomendado por ti a las 5»), una rama y un PR por fase. Sin instalar contra el servicio personal; sin escribir en el vault.
 Objetivo: que el cuaderno de estudio produzca libros como los del generador de referencia (`data/referencia_cuadernos/`, privado): parte → tema → sección → nota, soluciones al final, kepub y receta en el vault, sin perder la cola USB, la biblioteca ni los subrayados enlazados.
-Siguiente: F6 · EPUB externos (título del OPF y nombre Unicode).
+Siguiente: F7 · opciones avanzadas en Revista de estudio.
 
 ## Pedidos
 
@@ -37,7 +37,7 @@ Criterio de éxito: crear el cuaderno de MP5161 desde Obsidian con una receta y 
 - [x] T3 · Maquetación: índice impreso, «Cómo usar este libro», NCX, portada JPEG, edición de repaso — `test_book.py` (4 nuevas) y `recipe.test.ts` (repaso) en rojo antes del cambio; servicio 197+38, plugin 79+1; ediciones completa y de repaso de ejemplo sin errores en EPUBCheck.
 - [x] T4 · Kepub detrás de una opción, mapa de spans y compatibilidad del conector — `test_kepub.py` (8, incluido el viaje USB con conector sintético); resolución por span y filtro de entregas comprobados quitándolos a mano (3 fallan); `delivery.test.ts` en rojo antes del cambio; servicio 205+38, plugin 80+1; ejemplos kepub sin errores en EPUBCheck.
 - [x] T5 · Nueva versión de un cuaderno — `test_versions.py` (4, en rojo antes del cambio): en una sola sincronización USB sintética se importa el subrayado de la anterior, se retira y se copia la nueva; sin retirada si la anterior no llegó al Kobo, si la nueva no viaja o es un kepub retenido; `notebook.test.ts` (versiones por título) en rojo antes; servicio 210+38, plugin 82+1.
-- [ ] T6 · EPUB externos: título del OPF y nombre Unicode. Blocked by: none.
+- [x] T6 · EPUB externos: título del OPF y nombre Unicode — `test_external_epub.py` (14, en rojo antes del cambio, incluida la subida por API y una entidad externa que no se lee); servicio 226+38.
 - [ ] T7 · Opciones avanzadas en Revista de estudio. Blocked by: none.
 - [ ] T8 · Receta de MP5161 en `data/` y lista de aceptación física en `docs/`. Blocked by: T3, T4, T5.
 
