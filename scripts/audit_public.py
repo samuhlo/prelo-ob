@@ -21,6 +21,8 @@ REVIEWED_IMAGES = {
     'docs/imagenes/portada-90s.jpg': '482a6eaf80466f174a4586599ce1ff1561dc791384eb12bdd83ac5e2cdcd9a16',
     'docs/imagenes/preparar.png': 'fb98ff22f5d4eabbaf8b29d11c6ec142565dc2309987738f1da751bc2a369d43',
     'docs/imagenes/subrayados.png': '7c7d345e93155ce12e97bb0d5b1fe61e5c6d688da8c435be9cc2d18e904ef89b',
+    # Fictional example vault: four labelled boxes drawn with Pillow, no real content.
+    'examples/notas/Servidores de ejemplo/adjuntos/esquema-servidor.png': 'a7da31d7ebb86823905266a42a706a92f9f113771b5f259cad396fa226f409fc',
 }
 
 

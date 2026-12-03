@@ -17,7 +17,20 @@ assets/LICENSE.anaco
 assets/prelo-logo-firma.svg
 assets/prelo-logo.svg
 compose.yaml
+examples/notas/Servidores de ejemplo/01_Teoria/UD01/01 Qué es un servidor.md
+examples/notas/Servidores de ejemplo/01_Teoria/UD02/02 Discos y copias.md
+examples/notas/Servidores de ejemplo/02_Ejercicios/examenes/99_Simulacro/Simulacro final.md
+examples/notas/Servidores de ejemplo/02_Ejercicios/examenes/UD01/01 Cuestionario servidores.md
+examples/notas/Servidores de ejemplo/03_Practicas/Copias/Practica copias.md
+examples/notas/Servidores de ejemplo/04_Resumenes/chuleta_final.md
+examples/notas/Servidores de ejemplo/04_Resumenes/explicado_facil/facil_02_copias.md
+examples/notas/Servidores de ejemplo/04_Resumenes/glosario_terminos.md
+examples/notas/Servidores de ejemplo/04_Resumenes/tema_01_servidores.md
+examples/notas/Servidores de ejemplo/04_Resumenes/tema_02_discos.md
+examples/notas/Servidores de ejemplo/adjuntos/esquema-servidor.png
+examples/notas/Servidores de ejemplo/index.md
 docs/desarrollo.md
+docs/work/2026-12-03-cuadernos-receta.md
 docs/imagenes/apertura-90s.jpg
 docs/imagenes/biblioteca.png
 docs/imagenes/estilo.png
@@ -73,6 +86,7 @@ plugin/tests/validation.test.ts
 plugin/tsconfig.json
 scripts/audit_public.py
 scripts/build_release.py
+scripts/build_example.py
 scripts/check_caption_layout.py
 scripts/install.py
 scripts/install_transaction.py
