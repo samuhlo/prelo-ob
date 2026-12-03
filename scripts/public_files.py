@@ -29,7 +29,9 @@ examples/notas/Servidores de ejemplo/04_Resumenes/tema_01_servidores.md
 examples/notas/Servidores de ejemplo/04_Resumenes/tema_02_discos.md
 examples/notas/Servidores de ejemplo/adjuntos/esquema-servidor.png
 examples/notas/Servidores de ejemplo/index.md
+examples/notas/Servidores de ejemplo/libro.md
 docs/desarrollo.md
+docs/cuadernos.md
 docs/work/2026-12-03-cuadernos-receta.md
 docs/imagenes/apertura-90s.jpg
 docs/imagenes/biblioteca.png
@@ -55,6 +57,7 @@ plugin/src/core.ts
 plugin/src/delivery.ts
 plugin/src/diagrams.ts
 plugin/src/notebook.ts
+plugin/src/recipe.ts
 plugin/src/editorial.ts
 plugin/src/installation.ts
 plugin/src/connection.ts
@@ -70,6 +73,7 @@ plugin/tests/core.test.ts
 plugin/tests/delivery.test.ts
 plugin/tests/diagrams.test.ts
 plugin/tests/notebook.test.ts
+plugin/tests/recipe.test.ts
 plugin/tests/distribution.test.mjs
 plugin/tests/draft-recovery.test.ts
 plugin/tests/editorial.test.ts
@@ -87,6 +91,7 @@ plugin/tsconfig.json
 scripts/audit_public.py
 scripts/build_release.py
 scripts/build_example.py
+scripts/example_book.ts
 scripts/check_caption_layout.py
 scripts/install.py
 scripts/install_transaction.py
@@ -144,6 +149,7 @@ server/tests/test_staged_editor.py
 server/tests/test_storage_recovery.py
 server/tests/test_study_render.py
 server/tests/test_notebook.py
+server/tests/test_book.py
 server/tests/test_service_update.py
 server/uv.lock
 tests/test_installation.py

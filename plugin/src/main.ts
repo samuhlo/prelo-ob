@@ -1,6 +1,6 @@
 import {
   App, ButtonComponent, FileSystemAdapter, Modal, Notice, Plugin, PluginSettingTab,
-  requestUrl, requireApiVersion, Setting, TFile, TFolder, TAbstractFile, MarkdownView, normalizePath, addIcon, setIcon, loadMermaid,
+  requestUrl, requireApiVersion, Setting, TFile, TFolder, TAbstractFile, MarkdownView, normalizePath, addIcon, setIcon, loadMermaid, parseYaml,
 } from "obsidian";
 import { promises as fs, constants as fsConstants } from "node:fs";
 import path from "node:path";
@@ -9,10 +9,11 @@ import { openKoboDatabase } from "./sqlite";
 import { drawDiagram, Mermaid, mermaidBlocks } from "./diagrams";
 import { apiErrorMessage, validateNoteSizes, appendHighlight, hash, readHighlights, ResolvedHighlight, highlightFilename, modernizeHighlightDates, noteLink, safeRelative } from "./core";
 import { writingModes, studyAids, WritingMode, StudyAids, Language } from "./editorial";
-import { Composer, MARGEN_ICON, STUDIO_TYPE, StudioTab, StudioView } from "./studio";
+import { BOOK_SERVER, Composer, MARGEN_ICON, STUDIO_TYPE, StudioTab, StudioView } from "./studio";
 import { draftFromComposer, emptyComposer, parkedComposers } from "./session";
 import { addPaths, noteTitle, renamePaths } from "./selection";
-import { blockOf, imageSize, isIndex, readingPixels, studyOrder, studyRoute, volumes, volumeTitle } from "./notebook";
+import { blockOf, imageSize, isIndex, notebookLimits, readingPixels, studyOrder, studyRoute, volumes, volumeTitle } from "./notebook";
+import { autoBook, BookPlan, bookPaths, bookRequest, keepOnly, parseRecipe, recipeBook, recipeSource, RECIPE_FILE, topicKeys } from "./recipe";
 import { installPluginFiles, recoverPluginUpdate, UpdateTransaction } from "./installation";
 import { validateConnection, Connection } from "./connection";
 import type { KoboPlace } from "./delivery";
@@ -66,6 +67,8 @@ export default class Prelo extends Plugin {
   busy = false;
   update?: ReleaseUpdate;
   serverVersion?: string;
+  /** The book of the notebook being prepared, as last read from its folder; the studio shows it. */
+  notebookPlan?: { folder: string; book: BookPlan | null; error?: string };
   serverUpdater = false;
   serverUpdate?: ServerUpdate;
   private followingServer = false;
@@ -232,33 +235,72 @@ export default class Prelo extends Plugin {
     const notes = this.eligibleNotes().filter(file => inside(file.path)).map(file => file.path);
     return { paths: studyOrder(notes, folder.path, route), routed: route.length > 0 };
   }
+  /** The book of a study folder: its recipe (libro.md), its topics from tema_numero, or null to read it block by block. */
+  async notebookBook(folder: TFolder): Promise<BookPlan | null> {
+    const notes = this.eligibleNotes().filter(file => file.path.startsWith(folder.path + "/"))
+      .map(file => ({ path: file.path, frontmatter: this.app.metadataCache.getFileCache(file)?.frontmatter ?? {} }));
+    const recipe = folder.children.find((child): child is TFile => child instanceof TFile && child.name.toLowerCase() === RECIPE_FILE);
+    const source = recipe ? recipeSource(await this.app.vault.cachedRead(recipe)) : null;
+    if (source !== null) return recipeBook(parseRecipe(source, parseYaml), folder.path, notes);
+    return autoBook(folder.path, notes, path => {
+      const file = this.app.vault.getAbstractFileByPath(path);
+      return file instanceof TFile ? noteTitle(this.app.metadataCache.getFileCache(file)?.headings?.find(h => h.level === 1)?.heading, file.basename) : path;
+    });
+  }
+  /** Reads the folder's book again for the studio; a broken recipe is shown there, not thrown. */
+  async refreshNotebookPlan(folder: TFolder): Promise<BookPlan | null> {
+    try {
+      const book = await this.notebookBook(folder);
+      this.notebookPlan = { folder: folder.path, book };
+      return book;
+    } catch (error) {
+      this.notebookPlan = { folder: folder.path, book: null, error: error instanceof Error ? error.message : String(error) };
+      throw error;
+    }
+  }
   async startNotebook(folder: TFolder) {
     if (this.busy) return void new Notice("Espera a que termine la operación actual.");
-    const { paths, routed } = this.notebookNotes(folder);
+    let book: BookPlan | null;
+    try { book = await this.refreshNotebookPlan(folder); }
+    catch (error) { return void new Notice(`Revisa ${RECIPE_FILE}: ${error instanceof Error ? error.message : String(error)}`, 12000); }
+    const { paths, routed } = book ? { paths: bookPaths(book), routed: true } : this.notebookNotes(folder);
     if (!paths.length) return void new Notice("Esta carpeta no tiene notas que publicar.");
     const c = this.state.composer;
     // A magazine in progress is kept as a draft, as when Prelo is closed.
     if (c.paths.length && !(c.style === "notebook" && c.folder === folder.path)) await this.parkComposer(false);
+    // The vault's own summaries, cheat sheet and glossary make the AI frame optional: it starts off.
     this.changeComposer({ ...emptyComposer(), active: true, step: 2, style: "notebook", folder: folder.path, paths,
-      title: folder.name.slice(0, 160), useAI: true, preserveOrder: routed }, true);
+      title: (book?.title ?? folder.name).slice(0, 160), useAI: false, preserveOrder: routed }, true);
     await this.openStudio("compose");
   }
-  /** One edition per volume: whole blocks while they fit the service limits. */
+  /** One edition per volume: whole topics (or folder blocks) while they fit the service limits. */
   async createNotebook(c: Composer, language: Language, progress: (message: string) => void): Promise<Publication[]> {
     const unit = c.folder ?? "";
-    const files = c.paths.map(path => this.app.vault.getAbstractFileByPath(path)).filter((f): f is TFile => f instanceof TFile);
-    if (!files.length || files.length !== c.paths.length) throw new Error("Revisa la selección: falta alguna nota en este equipo.");
+    // The recipe is read again: the vault may have changed since the notebook was prepared.
+    const folder = this.app.vault.getAbstractFileByPath(unit);
+    const found = folder instanceof TFolder ? await this.refreshNotebookPlan(folder) : null;
+    const book = found && keepOnly(found, new Set(c.paths));
+    if (book) {
+      // An older service would ignore the book and publish a single block: ask its version now.
+      const server = (await this.api("/health")).json.version;
+      if (typeof server !== "string" || (compareVersions(server, BOOK_SERVER) ?? -1) < 0)
+        throw new Error(`Actualiza el servidor del Mac a ${BOOK_SERVER} para crear cuadernos por temas.`);
+    }
+    const ordered = book ? bookPaths(book) : c.paths;
+    const files = ordered.map(path => this.app.vault.getAbstractFileByPath(path)).filter((f): f is TFile => f instanceof TFile);
+    if (!files.length || files.length !== ordered.length) throw new Error("Revisa la selección: falta alguna nota en este equipo.");
     const prepared = await this.prepare(files, Infinity);
     const assets = new Map(prepared.assets.map(asset => [asset.id, asset]));
-    const notes = prepared.notes.map(note => ({ ...note, block: blockOf(note.path, unit) }));
+    const topics = book ? topicKeys(book) : undefined;
+    const notes = prepared.notes.map(note => ({ ...note, block: book ? "" : blockOf(note.path, unit) }));
     const pixels = new Map(prepared.assets.map(asset => [asset.id, readingPixels(imageSize(Buffer.from(asset.data, "base64")))]));
     const parts = volumes(notes.map(note => ({
-      path: note.path, block: note.block, chars: Array.from(note.markdown).length,
+      path: note.path, block: topics?.get(note.path) ?? note.block, chars: Array.from(note.markdown).length,
       assets: [...new Set(Array.from(note.markdown.matchAll(/margen-asset:([\w-]+)/g), match => match[1]))]
         .filter(id => assets.has(id)).map(id => ({ id, data: assets.get(id)!.data.length, pixels: pixels.get(id)! })),
-    })));
+    })), notebookLimits(c.useAI));
     const byPath = new Map(notes.map(note => [note.path, note]));
-    const title = c.title.trim() || unit.split("/").pop() || "Cuaderno de estudio";
+    const title = c.title.trim() || book?.title || unit.split("/").pop() || "Cuaderno de estudio";
     const published: Publication[] = [];
     for (const [index, part] of parts.entries()) {
       const label = parts.length > 1 ? `Tomo ${index + 1} de ${parts.length}. ` : "";
@@ -268,6 +310,7 @@ export default class Prelo extends Plugin {
           title: volumeTitle(title, index + 1, parts.length), style: "notebook", preserve_order: c.preserveOrder,
           use_ai: c.useAI, language, send_to_kobo: c.sendToKobo,
           notes: part.map(note => byPath.get(note.path)!), assets: [...ids].map(id => assets.get(id)!),
+          ...book ? { book: bookRequest(book, new Set(part.map(note => note.path)), path => byPath.get(path)!.id) } : {},
         }, message => progress(label + message)));
       } catch (error) {
         // Earlier volumes are already in the library: say which one failed.
@@ -680,7 +723,10 @@ export default class Prelo extends Plugin {
       path: file.path, sha256: hash(rawNotes[index]),
       id: this.app.metadataCache.getFileCache(file)?.frontmatter?.margen_id || this.state.sources[file.path] || null,
     })));
-    const registered = (await this.api("/v1/sources", { notes: identities })).json.notes as { id: string; path: string }[];
+    // Older services register at most 100 notes per call.
+    const registered: { id: string; path: string }[] = [];
+    for (let offset = 0; offset < identities.length; offset += 100)
+      registered.push(...(await this.api("/v1/sources", { notes: identities.slice(offset, offset + 100) })).json.notes);
     for (const source of registered) {
       this.state.sources[source.path] = source.id;
       idByPath.set(source.path, source.id);

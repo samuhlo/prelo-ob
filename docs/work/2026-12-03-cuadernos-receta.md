@@ -1,9 +1,9 @@
 # Cuadernos de estudio como los de referencia
 
-Estado: activo · Rama: feat/soluciones-al-final · Tests: `npm test`, `npm run build` (plugin); `uv run pytest`, `uv run pytest ../tests` (servicio)
+Estado: activo · Rama: feat/receta-de-libro · Tests: `npm test`, `npm run build` (plugin); `uv run pytest`, `uv run pytest ../tests` (servicio)
 Autorización: implementación del plan por fases aprobado el 2026-12-03 («Dale, y todo lo recomendado por ti a las 5»), una rama y un PR por fase. Sin instalar contra el servicio personal; sin escribir en el vault.
 Objetivo: que el cuaderno de estudio produzca libros como los del generador de referencia (`data/referencia_cuadernos/`, privado): parte → tema → sección → nota, soluciones al final, kepub y receta en el vault, sin perder la cola USB, la biblioteca ni los subrayados enlazados.
-Siguiente: F2 · receta y estructura.
+Siguiente: F3 · maquetación (índice impreso, «Cómo usar», NCX, portada JPEG, edición de repaso).
 
 ## Pedidos
 
@@ -33,8 +33,8 @@ Criterio de éxito: crear el cuaderno de MP5161 desde Obsidian con una receta y 
 ## Tareas
 
 - [x] T1 · Soluciones al final y vault de ejemplo — `test_study_render.py` (3 pruebas nuevas, en rojo antes del cambio), suite del servicio 185+38 en verde, EPUB de ejemplo sin errores en EPUBCheck 5.4.0.
-- [ ] T2 · Receta y estructura parte → tema → sección, modo automático, IA desactivada por defecto, límites por tamaño. Blocked by: T1.
-- [ ] T3 · Maquetación: portadas de parte y tema, índice impreso, «Cómo usar este libro», miga, NCX, portada JPEG, edición de repaso. Blocked by: T2.
+- [x] T2 · Receta y estructura parte → tema → sección, modo automático, IA desactivada por defecto, límites por tamaño — `recipe.test.ts` (6) y `test_book.py` (8) en rojo antes del cambio; la receta de MP5161 sobre el vault real da las mismas 27 secciones y 49 notas, en el mismo orden, que `books.py`; EPUB de ejemplo desde `libro.md` sin errores en EPUBCheck.
+- [ ] T3 · Maquetación: índice impreso, «Cómo usar este libro», miga, NCX, portada JPEG, edición de repaso. Blocked by: T2.
 - [ ] T4 · Kepub detrás de una opción, mapa de spans y compatibilidad del conector. Blocked by: T3.
 - [ ] T5 · Nueva versión de un cuaderno. Blocked by: T2.
 - [ ] T6 · EPUB externos: título del OPF y nombre Unicode. Blocked by: none.
@@ -45,3 +45,8 @@ Criterio de éxito: crear el cuaderno de MP5161 desde Obsidian con una receta y 
 
 - 2026-12-03 · Petición original: copia literal en `data/referencia_cuadernos/prompt_prelo_cuadernos.md` (privado). Plan aprobado con las cinco recomendaciones.
 - 2026-12-03 · `examples/notas` estaba vacío y fuera de Git: se crea una asignatura ficticia.
+- 2026-12-03 · F1 entró en Git sin pasar por el manifiesto público: corregido en la misma rama (`d905a8d`).
+- 2026-12-03 · Las portadas de parte y de tema pasan de T3 a T2: sin ellas la estructura no se ve en el libro.
+- 2026-12-03 · `prepare` registraba todas las notas en una llamada con tope de 100: un cuaderno de más de 100 notas fallaba. Se registra por lotes y el tope sube a 400.
+- 2026-12-03 · Los cuadernos por temas exigen servicio 1.2.0 (el plugin lo consulta antes de enviar); hay que subir la versión con `set_version.py` al publicar.
+- 2026-12-03 · El modo automático sobre MP5161 deja 45 de 51 notas sin tema (solo los resúmenes tienen `tema_numero`): la receta es el camino para estos vaults.

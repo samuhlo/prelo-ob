@@ -3,13 +3,19 @@
 
 /** Kobo Libra Colour, portrait: the service narrows every notebook picture to this width. */
 export const SCREEN_WIDTH = 1264;
-/** What one volume may carry; the service enforces the same limits. */
-export const VOLUME_LIMITS = { chars: 600_000, notes: 100, assets: 200, data: 32_000_000, pixels: 200_000_000 };
+/** What one volume may carry without AI; the service enforces the same limits. Images bound it first:
+ *  a request carries at most 32 MB of them. */
+export const VOLUME_LIMITS = { chars: 3_000_000, notes: 400, assets: 600, data: 32_000_000, pixels: 400_000_000 };
+
+/** With AI the notebook keeps the editorial limit of characters the AI reads. */
+export function notebookLimits(useAI: boolean): typeof VOLUME_LIMITS {
+  return useAI ? { ...VOLUME_LIMITS, chars: 600_000 } : VOLUME_LIMITS;
+}
 
 const collator = new Intl.Collator("es", { numeric: true, sensitivity: "base" });
 
 /** File explorer order: names sort naturally and a folder's own notes come before its subfolders. */
-function folderOrder(a: string, b: string): number {
+export function folderOrder(a: string, b: string): number {
   const [pa, pb] = [a.split("/"), b.split("/")];
   for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
     if (pa[i] === pb[i]) continue;

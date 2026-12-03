@@ -160,7 +160,7 @@ Este procedimiento corresponde al instalador público (`prelo`). Las instalacion
 
 Desde una versión anterior a 0.11, instala esta candidata con el paquete completo/BRAT o con copia manual del plugin y Obsidian cerrado: la versión antigua todavía no incorpora la nueva recuperación del autoactualizador. Actualiza también el conector USB antes de solicitar retiradas; las órdenes anteriores sin un lector identificado quedan pendientes de revisión, no se ejecutan por su cuenta.
 
-Los adjuntos admiten hasta 20 megapíxeles y 20.000 píxeles por lado, con 80 megapíxeles por edición, además del límite de bytes. El cuaderno de unidad reduce cada imagen a 1264 px de ancho y cuenta los megapíxeles así, con 200 por tomo. La cuota de biblioteca controla EPUB e imágenes; catálogo/procedencia, copias privadas del instalador y archivos nativos del Mac tienen un alcance distinto. Conserva espacio libre para las copias y la recuperación.
+Los adjuntos admiten hasta 20 megapíxeles y 20.000 píxeles por lado, con 80 megapíxeles por edición, además del límite de bytes. El cuaderno de estudio reduce cada imagen a 1264 px de ancho y cuenta los megapíxeles así, con 400 por tomo; sin IA admite hasta 400 notas y 3.000.000 de caracteres por tomo, y con IA mantiene el límite editorial de 600.000. La cuota de biblioteca controla EPUB e imágenes; catálogo/procedencia, copias privadas del instalador y archivos nativos del Mac tienen un alcance distinto. Conserva espacio libre para las copias y la recuperación.
 
 ### Identidad del lector al actualizar a 1.0 beta
 

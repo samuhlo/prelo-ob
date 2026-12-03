@@ -2,6 +2,11 @@
 
 ## Sin publicar
 
+- **Cuaderno de estudio por temas.** Una receta `libro.md` en la carpeta de la asignatura describe el libro: partes, temas y secciones, con patrones de ruta o filtros de propiedades como `tema_numero`, `tipo`, `material` o `unidad_didactica` ([guía](docs/cuadernos.md)). Cada tema sigue el mismo orden: resumen para el examen, autoevaluación, para entender la práctica, prácticas y entregas, y para consultar. Al final va un repaso con chuleta, glosario y simulacro. Sin receta, Prelo agrupa por `tema_numero`; si ninguna nota lo tiene, la carpeta se publica en bloques por subcarpeta, como antes.
+- Cada parte y cada tema se abren con su portada; la del tema lista sus secciones. Cada nota va en su propio archivo con «Tema N · tema · sección» encima del título, y el índice del lector anida partes, temas y notas.
+- El cuaderno sale sin IA por defecto: los resúmenes, la chuleta y el glosario del vault ocupan su lugar. Con IA, la presentación y los puntos clave acompañan a cada tema y nunca reordenan un libro con receta.
+- Un tomo sin IA admite hasta 400 notas y 3.000.000 de caracteres; lo limitan sobre todo los 32 MB de imágenes de cada petición. Con IA se mantiene el tope de 600.000 caracteres. Una asignatura de más de 100 notas ya no falla al registrar sus notas.
+- Los cuadernos por temas necesitan el servicio 1.2.0; con uno anterior, Prelo pide actualizar el servidor.
 - Las respuestas ya no se ven antes de tiempo. En cuestionarios y preguntas rápidas, cada callout plegado de pregunta o respuesta (`question`, `faq`, `help`, `answer`, `success`, `check`, `done`) deja «Ver solución N →» donde estaba y lleva la respuesta al final de su nota, con «← Volver a la pregunta». Las preguntas plegadas conservan el enunciado a la vista. Los demás callouts plegados siguen abiertos en su sitio. Se aplica a todas las ediciones nuevas; las ya creadas no cambian.
 
 ## 1.1.1 — Beta

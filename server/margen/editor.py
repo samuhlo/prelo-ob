@@ -447,11 +447,16 @@ def make_frame(request, plan, points, cache):
 
 def plan_notebook(request: PublicationRequest, cache_dir, progress, cancelled) -> EditorialPlan:
     """Cuaderno de unidad: one chapter per folder block. With AI, a frame around the notes, which stay as written."""
-    blocks = {}
-    for note in request.notes:
-        blocks.setdefault(display_block(note.block, request), []).append(note.id)
+    if request.book:
+        chapters = [Chapter(title=topic.title, source_ids=[i for s in topic.sections for i in s.source_ids])
+                    for topic in request.book.topics()]
+    else:
+        blocks = {}
+        for note in request.notes:
+            blocks.setdefault(display_block(note.block, request), []).append(note.id)
+        chapters = [Chapter(title=title, source_ids=ids) for title, ids in blocks.items()]
     plan = EditorialPlan(title=request.title.strip() or "Cuaderno de estudio", subtitle=NOTEBOOK_SUBTITLE[request.language],
-                         chapters=[Chapter(title=title, source_ids=ids) for title, ids in blocks.items()])
+                         chapters=chapters)
     if not request.use_ai:
         return plan.verify_visuals(request)
     if not ai_available():
@@ -487,7 +492,9 @@ def plan_notebook(request: PublicationRequest, cache_dir, progress, cancelled) -
         entry.source_ids.sort(key=order.get)
     plan.title = request.title.strip() or draft.title.strip() or plan.title
     plan.subtitle = draft.subtitle.strip() or plan.subtitle
-    plan.chapters = [Chapter(title=c.title, source_ids=b.order) for c, b in zip(plan.chapters, draft.blocks)]
+    if not request.book:
+        # A book keeps the order of its recipe; only a folder block lets the AI order its notes.
+        plan.chapters = [Chapter(title=c.title, source_ids=b.order) for c, b in zip(plan.chapters, draft.blocks)]
     plan.frame = StudyFrame(presentation=draft.presentation,
                             blocks=[BlockFrame(title=b.title, intro=b.intro, key_points=[p for p in b.key_points if p.strip()][:15])
                                     for b in draft.blocks],

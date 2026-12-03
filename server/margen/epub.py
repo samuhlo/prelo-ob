@@ -95,6 +95,8 @@ p.illustration-caption { display:block; height:auto; font-family:sans-serif; fon
 .notebook dt { font-family:sans-serif; font-weight:bold; margin-top:0.9em; page-break-after:avoid; }
 .notebook dd { margin:0.2em 0 0 1em; }
 .notebook .see { font-size:0.85em; color:#475a60; }
+.notebook p.subtitle { font-family:sans-serif; font-size:1.05em; color:#475a60; }
+.notebook p.seccion { font-family:sans-serif; font-weight:bold; color:#256c70; margin:1em 0 0.2em; }
 """
 
 
@@ -106,6 +108,10 @@ LABELS = {
            "key_points": "Puntos clave", "glossary": "Glosario", "figures": "Índice de figuras", "figure": "Figura",
            "see": "Ver", "notes": ("nota", "notas"), "ai_made": "Elaborado con IA a partir de tus notas.",
            "solutions": "Soluciones", "solution": "Solución", "see_solution": "Ver solución", "back": "← Volver a la pregunta",
+           "part": "Parte", "topic": "Tema",
+           "sections": {"resumen": "Resumen para el examen", "autoevaluacion": "Autoevaluación", "entender": "Para entender la práctica",
+                        "practicas": "Prácticas y entregas", "consultar": "Para consultar", "chuleta": "Chuleta final",
+                        "glosario": "Glosario", "simulacro": "Simulacro final"},
            "callouts": {"note": "Nota", "info": "Información", "tip": "Consejo", "hint": "Consejo", "success": "Correcto",
                         "check": "Correcto", "done": "Hecho", "question": "Pregunta", "help": "Pregunta", "faq": "Pregunta",
                         "warning": "Atención", "caution": "Atención", "attention": "Atención", "important": "Importante",
@@ -119,6 +125,10 @@ LABELS = {
            "key_points": "Puntos clave", "glossary": "Glosario", "figures": "Índice de figuras", "figure": "Figura",
            "see": "Ver", "notes": ("nota", "notas"), "ai_made": "Elaborado con IA a partir das túas notas.",
            "solutions": "Solucións", "solution": "Solución", "see_solution": "Ver solución", "back": "← Volver á pregunta",
+           "part": "Parte", "topic": "Tema",
+           "sections": {"resumen": "Resumo para o exame", "autoevaluacion": "Autoavaliación", "entender": "Para entender a práctica",
+                        "practicas": "Prácticas e entregas", "consultar": "Para consultar", "chuleta": "Chuleta final",
+                        "glosario": "Glosario", "simulacro": "Simulacro final"},
            "callouts": {"note": "Nota", "info": "Información", "tip": "Consello", "hint": "Consello", "success": "Correcto",
                         "check": "Correcto", "done": "Feito", "question": "Pregunta", "help": "Pregunta", "faq": "Pregunta",
                         "warning": "Atención", "caution": "Atención", "attention": "Atención", "important": "Importante",
@@ -528,6 +538,7 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
         image_file = "art/" + illustration["id"] + ".jpg"
         files["EPUB/" + image_file] = base64.b64decode(illustration["data"], validate=True)
         manifest_items.append(("art_" + illustration["id"], image_file, "image/jpeg", ""))
+    book = request.book if notebook else None
     entries = []
     for index, chapter in enumerate(plan.chapters, 1):
         for source_id in chapter.source_ids:
@@ -535,7 +546,8 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
             article = articles.get(source_id)
             reading = note.model_copy(update={"markdown": article.markdown}) if article and request.writing_mode != "original" else note
             text = clean_markdown(reading.markdown) + (article.aids if article else "")
-            short = (source_id not in openers and "margen-asset:" not in text and len(text) < SHORT_NOTE
+            # A book gives every note its own file, as a chapter of its section.
+            short = (not book and source_id not in openers and "margen-asset:" not in text and len(text) < SHORT_NOTE
                      and not any(v["source_ids"][0] == source_id for v in illustrations if v["placement"] == "inside"))
             # Rewritten articles may carry a title in the edition's language.
             shown = article.title.strip() if article and article.title.strip() and request.writing_mode != "original" else note.title
@@ -559,8 +571,37 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
     source_map, spine, toc, headings = [], ["cover", "nav"], {}, {}
     titles = {entry["id"]: entry["title"] for entry in entries}
     numbers = {id(chapter): number for number, chapter in enumerate(plan.chapters, 1)}
-    frames = {block.title: block for block in plan.frame.blocks} if plan.frame else {}
+    # Frames pair with chapters by position; verify_blocks checked they match.
+    frames = {id(chapter): block for chapter, block in zip(plan.chapters, plan.frame.blocks)} if plan.frame else {}
     figures, head, tail = [], [], []
+    # A book's chapters are its topics, in order: each knows its part and each note its section.
+    placed = [(number, part, topic) for number, part in enumerate(book.parts, 1) for topic in part.topics] if book else []
+    where = {id(chapter): place for chapter, place in zip(plan.chapters, placed)}
+    section_of = {i: section for _, _, topic in placed for section in topic.sections for i in section.source_ids}
+    parts_toc = {}
+
+    def section_label(section):
+        return labels["sections"][section.kind] + (f" · {section.detail}" if section.detail else "")
+
+    def open_topic(chapter):
+        """Topic opener, after its part's opener when the part starts: what the topic holds, section by section."""
+        number, frame = numbers[id(chapter)], frames.get(id(chapter))
+        part_number, part, topic = where[id(chapter)]
+        if part_number not in parts_toc:
+            topics = [(numbers[id(c)], where[id(c)][2]) for c in plan.chapters if where[id(c)][0] == part_number]
+            items = "".join(f'<li><a href="tema-{n}.xhtml">{labels["topic"]} {n} · {html.escape(t.title)}</a></li>' for n, t in topics)
+            add_page(f"parte-{part_number}", part.title, f'<p class="eyebrow">{labels["part"]} {part_number}</p>'
+                     f'<h1>{html.escape(part.title)}</h1><ol>{items}</ol>')
+            parts_toc[part_number] = [f'{labels["part"]} {part_number} · {part.title}', f"parte-{part_number}.xhtml", []]
+        intro = f'<div class="block-intro">{paragraphs(frame.intro)}</div>{ai_made(labels)}' if frame and frame.intro.strip() else ""
+        subtitle = f'<p class="subtitle">{html.escape(topic.subtitle)}</p>' if topic.subtitle else ""
+        lists = "".join(f'<p class="seccion">{html.escape(section_label(section))}</p><ol>'
+                        + "".join(f'<li><a href="{hrefs[i]}">{html.escape(titles[i])}</a></li>' for i in section.source_ids) + "</ol>"
+                        for section in topic.sections)
+        add_page(f"tema-{number}", topic.title, f'<p class="eyebrow">{labels["topic"]} {number}</p>'
+                 f'<h1>{html.escape(topic.title)}</h1>{subtitle}{intro}{lists}')
+        toc[id(chapter)] = [f'{labels["topic"]} {number} · {topic.title}', f"tema-{number}.xhtml", []]
+        parts_toc[part_number][2].append(id(chapter))
 
     def add_page(name, title, body):
         files[f"EPUB/text/{name}.xhtml"] = xhtml(title, body, page_class, request.language)
@@ -569,7 +610,9 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
 
     def open_block(chapter):
         """Block opener: what the block holds and, with the AI frame, what it teaches."""
-        number, frame = numbers[id(chapter)], frames.get(chapter.title)
+        if book:
+            return open_topic(chapter)
+        number, frame = numbers[id(chapter)], frames.get(id(chapter))
         intro = f'<div class="block-intro">{paragraphs(frame.intro)}</div>{ai_made(labels)}' if frame and frame.intro.strip() else ""
         items = "".join(f'<li><a href="{hrefs[i]}">{html.escape(titles[i])}</a></li>' for i in chapter.source_ids)
         add_page(f"bloque-{number}", chapter.title, f'<p class="eyebrow">{labels["block"]} {number}</p>'
@@ -577,11 +620,11 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
         toc[id(chapter)] = [chapter.title, f"bloque-{number}.xhtml", []]
 
     def close_block(chapter):
-        number, frame = numbers[id(chapter)], frames.get(chapter.title)
+        number, frame = numbers[id(chapter)], frames.get(id(chapter))
         if not frame or not frame.key_points:
             return
         points = "".join(f"<li>{html.escape(point)}</li>" for point in frame.key_points)
-        add_page(f"clave-{number}", labels["key_points"], f'<p class="eyebrow">{labels["block"]} {number} · {html.escape(chapter.title)}</p>'
+        add_page(f"clave-{number}", labels["key_points"], f'<p class="eyebrow">{labels["topic" if book else "block"]} {number} · {html.escape(chapter.title)}</p>'
                  f'<h1>{labels["key_points"]}</h1>{ai_made(labels)}<ul>{points}</ul>')
         toc[id(chapter)][2].append(f'<li><a href="clave-{number}.xhtml">{labels["key_points"]}</a></li>')
 
@@ -633,7 +676,8 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
                          f'{labels["illustration"]}: {html.escape(visual["caption"] or visual["concept"])}</p></div>')
             if request.writing_mode != "original":
                 intro += f'<p class="article-meta">{labels["adapted"]}</p>'
-            eyebrow = f'{entry["index"]:02d} / {chapter.title}'
+            eyebrow = (f'{labels["topic"]} {numbers[id(chapter)]} · {chapter.title} · {section_label(section_of[source_id])}' if book
+                       else f'{entry["index"]:02d} / {chapter.title}')
             sections.append(f'<div class="article" id="n_{source_id}"><p class="eyebrow">{html.escape(eyebrow)}</p>'
                             f'<h1>{html.escape(entry["title"])}</h1>{intro}{body}</div>')
             if source_id in openers:
@@ -683,12 +727,16 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
         tail.append(("figuras.xhtml", labels["figures"]))
     for name in [n for n in files if n.startswith("EPUB/text/n_")]:
         files[name] = link_sections(files[name], headings, hrefs, files_of, notes, warnings)
+    def toc_entry(title, target, items):
+        return f'<li><a href="{target}">{html.escape(title)}</a>{"<ol>" + "".join(items) + "</ol>" if items else ""}</li>'
+    # A book nests its topics inside their parts.
+    body_toc = ("".join(toc_entry(title, target, [toc_entry(*toc[c]) for c in chapters]) for title, target, chapters in parts_toc.values())
+                if book else "".join(toc_entry(*entry) for entry in toc.values()))
     files["EPUB/text/nav.xhtml"] = xhtml(labels["toc"],
         f'<p class="eyebrow">{labels["issue"]}</p><h1>{html.escape(plan.title)}</h1>'
         f'<p>{html.escape(plan.subtitle)}</p><nav epub:type="toc" id="toc"><h2>{labels["toc"]}</h2><ol>'
         + "".join(f'<li><a href="{target}">{html.escape(title)}</a></li>' for target, title in head)
-        + "".join(f'<li><a href="{target}">{html.escape(title)}</a>{"<ol>" + "".join(items) + "</ol>" if items else ""}</li>'
-                  for title, target, items in toc.values())
+        + body_toc
         + "".join(f'<li><a href="{target}">{html.escape(title)}</a></li>' for target, title in tail)
         + "</ol></nav>", page_class, request.language)
     package = etree.Element(f"{{{OPF}}}package", nsmap={None: OPF}, version="3.0",
@@ -725,6 +773,7 @@ def build_epub(request: PublicationRequest, plan: EditorialPlan, edition_id: str
         "writing_mode": request.writing_mode, "study_aids": request.study_aids,
         "language": request.language, "preserve_order": request.preserve_order,
         "ai_used": request.use_ai or bool(illustrations), "plan": plan.model_dump(), "sources": source_map,
+        "book": book.model_dump() if book else None,
         "artwork": [{k: v.get(k) for k in ["id", "placement", "source_ids", "concept", "description", "caption", "anchor_heading", "cache_hit"]}
                     for v in illustrations],
         "warnings": list(dict.fromkeys(warnings)),
