@@ -3,13 +3,19 @@ import hashlib
 import io
 import json
 import re
+import unicodedata
 import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
+from lxml import etree
 from .library import LOCK, database, device_state, inventory, legacy_reader, now, records, storage
 
 MAX_UPLOAD = 200_000_000
 RESERVED = re.compile(r"^margen-", re.I)
+# What the reader's FAT storage cannot hold in a name; every other character, «·» and accents included, stays.
+UNSTORABLE = re.compile(r'[\x00-\x1f\x7f"*/:<>?\\|]+')
+CONTAINER = {"c": "urn:oasis:names:tc:opendocument:xmlns:container"}
+TITLE = {"dc": "http://purl.org/dc/elements/1.1/"}
 
 
 def book_path(value: str) -> str:
@@ -23,13 +29,29 @@ def book_path(value: str) -> str:
 
 
 def upload_name(filename: str) -> str:
-    stem = Path(filename.replace("\\", "/")).name
+    stem = unicodedata.normalize("NFC", Path(filename.replace("\\", "/")).name)
     stem = re.sub(r"\.epub$", "", stem, flags=re.I)
-    stem = re.sub(r"[^\w .,()'-]+", "_", stem).strip(" ._")[:120] or "libro"
+    stem = UNSTORABLE.sub("_", stem).strip(" ._")[:120] or "libro"
     name = stem + ".epub"
     if RESERVED.match(name):
         raise ValueError("Ese nombre está reservado para las revistas de Prelo.")
     return name
+
+
+def epub_title(data) -> str:
+    """The book's own title (its first dc:title), or "" when the package cannot be read."""
+    # No entities, no network: the package comes from whoever sent the file.
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False)
+    try:
+        with zipfile.ZipFile(data if isinstance(data, Path) else io.BytesIO(data)) as book:
+            container = etree.fromstring(book.read("META-INF/container.xml"), parser)
+            path = container.xpath("//c:rootfile/@full-path", namespaces=CONTAINER)[0]
+            if PurePosixPath(path).is_absolute() or ".." in PurePosixPath(path).parts or book.getinfo(path).file_size > 2_000_000:
+                return ""
+            titles = etree.fromstring(book.read(path), parser).xpath("//dc:title", namespaces=TITLE)
+    except (zipfile.BadZipFile, KeyError, IndexError, etree.XMLSyntaxError, ValueError):
+        return ""
+    return " ".join("".join(titles[0].itertext()).split())[:300] if titles else ""
 
 
 def check_epub(data: bytes):
@@ -145,6 +167,7 @@ def upload(root, filename, data, device=""):
     destination(root, device)
     check_epub(data)
     name = upload_name(filename)
+    title = epub_title(data) or name.removesuffix(".epub")
     identity = str(uuid.uuid4())
     folder = Path(root) / ".uploads"
     folder.mkdir(exist_ok=True)
@@ -169,7 +192,7 @@ def upload(root, filename, data, device=""):
                 with target.open("rb") as stream:
                     checksum = hashlib.file_digest(stream, "sha256").hexdigest()
                 db.execute("INSERT INTO kobo_commands VALUES (?,?,?,?,?,?,?,?,?)",
-                           (identity, "upload", name, name.removesuffix(".epub"), checksum,
+                           (identity, "upload", name, title, checksum,
                             "pending", None, now(), None))
                 db.execute("INSERT INTO kobo_command_targets(id,device) VALUES (?,?)", (identity, device))
                 result = row(db.execute("SELECT * FROM kobo_commands WHERE id=?", (identity,)).fetchone())

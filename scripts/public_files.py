@@ -153,6 +153,7 @@ server/tests/test_notebook.py
 server/tests/test_book.py
 server/tests/test_kepub.py
 server/tests/test_versions.py
+server/tests/test_external_epub.py
 server/tests/test_service_update.py
 server/uv.lock
 tests/test_installation.py
