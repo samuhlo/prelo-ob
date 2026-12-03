@@ -35,7 +35,7 @@ type Library = {
   version?: string;
   issues?: { edition: string; kind: string }[];
   publications: Publication[];
-  device: { state: string; message: string; version?: string; updater?: boolean; heartbeat_at?: string; last_sync?: { at: string; added: number; sent: number } };
+  device: { state: string; message: string; version?: string; updater?: boolean; kepub?: boolean; heartbeat_at?: string; last_sync?: { at: string; added: number; sent: number } };
   storage: { used_bytes: number; limit_bytes: number };
   jobs: { id: string; state: string; message: string; updated_at: string }[];
 };
@@ -730,7 +730,7 @@ export class StudioView extends ItemView {
     const copy = card.createDiv({ cls: "margen-book-copy" });
     copy.createEl("small", { text: `${labelStyle(p.style)} · ${date(p.created_at)}` });
     copy.createEl("h2", { text: p.title });
-    const state = deliveryState(p);
+    const state = deliveryState(p, { kepubConnector: this.library?.device.kepub === true });
     const status = copy.createSpan({ text: `${p.pinned ? "★ " : ""}${state.text}`, cls: `margen-book-status ${state.tone}` });
     if (p.on_kobo === "not_imported") status.title = "Desconecta el cable y espera a que el Kobo termine de importar. Si sigue sin aparecer, el lector no ha podido abrir este EPUB.";
     if (p.available === false) return;

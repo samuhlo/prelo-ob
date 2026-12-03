@@ -52,3 +52,4 @@ Criterio de éxito: crear el cuaderno de MP5161 desde Obsidian con una receta y 
 - 2026-12-03 · El modo automático sobre MP5161 deja 45 de 51 notas sin tema (solo los resúmenes tienen `tema_numero`): la receta es el camino para estos vaults.
 - 2026-12-03 · F3: la portada JPEG se aplica también a Revista de estudio; la vista previa de la biblioteca es un SVG que envuelve ese JPEG, para que el plugin anterior la siga mostrando. Los temas de «Cómo usar» no cuentan el repaso final, como la referencia.
 - 2026-12-03 · F4: el conector anuncia `kepub: true` en lugar de comparar versiones, porque el código sigue en 1.1.1 hasta publicar. Párrafos numerados sin huecos, como kepubify; la referencia deja huecos.
+- 2026-12-03 · Revisión de F4: `restore_backup.py` rechazaba una copia con un kepub en cola (corregido, con prueba); un kepub retenido por un conector anterior ya dice que hay que actualizar el conector.

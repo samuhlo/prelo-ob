@@ -16,7 +16,7 @@ def restore(archive_path, destination):
         names = archive.namelist()
         if "catalogue.sql" not in names:
             raise ValueError("Falta el catálogo.")
-        allowed = re.compile(r"^[0-9a-f-]{36}/(?:manifest\.json|cover\.svg|margen-[0-9a-f-]{36}\.epub)$")
+        allowed = re.compile(r"^[0-9a-f-]{36}/(?:manifest\.json|cover\.svg|margen-[0-9a-f-]{36}(?:\.kepub)?\.epub)$")
         uploads = re.compile(r"^\.uploads/[0-9a-f-]{36}\.epub$")
         if len(set(names)) != len(names) or any(name != "catalogue.sql" and not allowed.fullmatch(name) and not uploads.fullmatch(name) for name in names):
             raise ValueError("El archivo contiene rutas no reconocidas.")

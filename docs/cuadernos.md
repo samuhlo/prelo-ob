@@ -58,7 +58,7 @@ En cuestionarios y preguntas rápidas, los callouts plegados de pregunta o respu
 
 ## Formato Kobo (kepub)
 
-La opción **Formato Kobo (kepub) · en pruebas** publica el cuaderno como `.kepub.epub`, que el Kobo abre con su propio motor: mejor maquetación y estadísticas por capítulo. Los subrayados vuelven a su nota igual que en un EPUB. Necesita el conector del Mac de esta versión; con uno anterior, el libro espera en la cola. Está desactivada por defecto hasta comprobarla en un Kobo físico.
+La opción **Formato Kobo (kepub) · en pruebas** publica el cuaderno como `.kepub.epub`, que el Kobo abre con su propio motor: mejor maquetación y estadísticas por capítulo. Los subrayados vuelven a su nota igual que en un EPUB. Necesita el conector del Mac de esta versión; con uno anterior, el libro espera en la cola y Prelo indica que hay que actualizar el conector. Está desactivada por defecto hasta comprobarla en un Kobo físico.
 
 ## IA
 

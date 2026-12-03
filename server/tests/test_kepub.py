@@ -140,3 +140,18 @@ def test_an_epub_edition_keeps_its_name_and_no_span_map(client):
     record = response.json()
     assert record["filename"] == f"margen-{record['id']}.epub" and record.get("format", "epub") == "epub" and not record.get("kobo_spans")
     assert uuid.UUID(record["id"])
+
+
+def test_a_library_backup_with_a_kepub_edition_restores(client, tmp_path):
+    import importlib.util
+    from pathlib import Path
+    # A backup carries the books of queued and pinned editions.
+    record, _ = publish(client, send_to_kobo=True)
+    export = tmp_path / "export.zip"
+    export.write_bytes(client.get("/v1/backup", headers=AUTH).content)
+    spec = importlib.util.spec_from_file_location("margen_restore", Path(__file__).resolve().parents[2] / "scripts/restore_backup.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    restored = tmp_path / "restored"
+    assert module.restore(export, restored)["editions"] == 1
+    assert (restored / record["id"] / record["filename"]).is_file()

@@ -19,3 +19,12 @@ test("an edition file is a Prelo EPUB or kepub, and nothing else", () => {
   for (const name of [`margen-${id}.kepub`, `../margen-${id}.epub`, `margen-${id}.epub.exe`, "libro.epub", `margen-${id}.KEPUB.epub`])
     assert.ok(!isEditionFile(name), name);
 });
+
+test("a kepub waiting for a connector that cannot carry it says what to do", () => {
+  const kepub = { delivery: "queued", filename: "margen-0f8fad5b-d9cb-469f-a165-70867728950e.kepub.epub" };
+  const waiting = deliveryState(kepub);
+  assert.match(waiting.text, /actualiza el conector/i);
+  assert.equal(waiting.tone, "is-warning");
+  assert.equal(deliveryState(kepub, { kepubConnector: true }).text, "En cola para el Kobo");
+  assert.equal(deliveryState({ delivery: "queued", filename: "margen-x.epub" }).text, "En cola para el Kobo");
+});
