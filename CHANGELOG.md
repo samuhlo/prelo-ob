@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.1.1 — Beta
+
+- Un EPUB enviado desde Prelo ya no se queda en cola sin llegar nunca al Kobo. Si el último inventario del lector lo hizo un conector anterior a 1.0, el servicio aceptaba subidas y retiradas para su identidad antigua, que el conector actual ya no usa: la orden seguía pendiente y no avisaba. Ahora Prelo pide conectar el Kobo al Mac una vez antes de aceptar el cambio. Al actualizar el servidor, las órdenes atascadas de ese modo pasan a fallidas con un aviso para volver a enviarlas.
+- El propietario dispensa expresamente para 1.1.1 las cuatro comprobaciones manuales; ninguna se presenta como superada.
+
 ## 1.1.0 — Beta
 
 - El servicio deja de reescribir su base de datos con cada aviso del conector USB (cada 5 s, unos 0,8 GB de escrituras al día en el disco del Mac). Guarda el estado cuando cambia y el último aviso cada 10 minutos; los avisos intermedios se conservan en memoria y Obsidian y la actualización del servidor siguen viéndolos al momento. Esta corrección se preparó como 1.0.3 y se publica dentro de 1.1.0.

@@ -1,6 +1,6 @@
 # Aceptación de la candidata beta
 
-La versión preparada es **1.1.0**. No se considera lista para anunciar únicamente porque sus pruebas automáticas pasen. El estado preciso está en [beta-acceptance.json](beta-acceptance.json).
+La versión preparada es **1.1.1**. No se considera lista para anunciar únicamente porque sus pruebas automáticas pasen. El estado preciso está en [beta-acceptance.json](beta-acceptance.json).
 
 ## Comprobaciones automáticas
 
@@ -17,7 +17,13 @@ Los tests de instalación inyectan fallos por etapa en fixtures. Los controles d
 3. Con Kobo físico: copiar publicaciones sintéticas, verificar importación y lectura, crear una cita, recuperar su nota y comprobar que una segunda importación no duplica ni borra comentarios. Retirar únicamente los libros sintéticos. Registrar el modelo/firmware de forma privada y publicar solo un resumen sin identificadores del dispositivo.
 4. Recuperar una biblioteca aislada con publicaciones, citas y un EPUB pendiente y servirla de nuevo. Diferenciar esta recuperación lógica de la recuperación completa de un Mac y de sus secretos.
 
-El workflow de publicación exige los resultados de esta versión y de la huella de sus archivos de producto. Las dispensas del propietario se registran como `waived`, no como pruebas superadas, y el workflow solo las admite para las versiones y comprobaciones que enumera: en 1.0.0, la instalación en otro Mac limpio; en 1.1.0, las cuatro comprobaciones manuales. Ninguna dispensa acepta otra versión o huella. Cambiar el producto invalida una aceptación anterior; `set_version.py` reinicia los estados al preparar otra versión. El archivo es un registro humano revisable, no una prueba de que las acciones físicas se hayan ejecutado.
+El workflow de publicación exige los resultados de esta versión y de la huella de sus archivos de producto. Las dispensas del propietario se registran como `waived`, no como pruebas superadas, y el workflow solo las admite para las versiones y comprobaciones que enumera: en 1.0.0, la instalación en otro Mac limpio; en 1.1.0 y 1.1.1, las cuatro comprobaciones manuales. Ninguna dispensa acepta otra versión o huella. Cambiar el producto invalida una aceptación anterior; `set_version.py` reinicia los estados al preparar otra versión. El archivo es un registro humano revisable, no una prueba de que las acciones físicas se hayan ejecutado.
+
+## Resultados de 1.1.1 (3 de diciembre de 2026)
+
+1.1.1 corrige un único fallo del servicio: si el último inventario del Kobo lo hizo un conector anterior a 1.0, se aceptaban subidas y retiradas para su identidad antigua y quedaban pendientes para siempre, porque el conector actual pide sus órdenes por el número de serie. Ahora se rechazan y se pide conectar el lector una vez. No cambia el esquema de la base de datos, los identificadores, los instaladores, la copia USB, la importación de subrayados ni el formato de la biblioteca.
+
+Pasan las pruebas automáticas del servicio y del plugin, con una prueba nueva que comprueba el rechazo y que el mismo cambio se acepta con la identidad actual. El fallo se observó en la biblioteca del propietario con tres subidas atascadas; tras volver a ponerlas en cola para la identidad actual, el conector 1.1.0 las copió al Kobo físico y verificó sus sumas. Eso no acredita la ida y vuelta USB de 1.1.1. El propietario ha dispensado expresamente las cuatro comprobaciones manuales para esta versión: ninguna se ha realizado ni se certifica para 1.1.1. La última aceptación física es la de 1.0.2.
 
 ## Resultados de 1.1.0 (1 de diciembre de 2026)
 
