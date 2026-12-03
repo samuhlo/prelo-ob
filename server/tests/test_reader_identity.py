@@ -56,6 +56,27 @@ def test_legacy_firmware_targets_are_failed_without_reassignment(tmp_path):
         kobo.claim(tmp_path, identity, 'serial-'+'b'*20)
 
 
+def test_inventory_from_an_old_connector_accepts_no_new_orders(tmp_path, monkeypatch):
+    # The reader was last seen by a connector that hashed firmware: no current connector claims that target.
+    legacy = 'e'*20
+    library.save_inventory(tmp_path, {'device': legacy, 'books': [dict(path='book.epub', title='Book', sha256='a'*64)]})
+    monkeypatch.setenv('MARGEN_DATA', str(tmp_path))
+    monkeypatch.setenv('MARGEN_TOKEN', 'x'*32)
+    client = TestClient(app)
+    auth = {'Authorization': 'Bearer '+'x'*32}
+    upload = client.post(f'/v1/kobo/uploads?device={legacy}&filename=Libro.epub', headers=auth, content=b'unused')
+    removal = client.post('/v1/kobo/removals', headers=auth, json={'path': 'book.epub', 'device': legacy})
+    for response in (upload, removal):
+        assert response.status_code == 422
+        assert 'Conecta el Kobo al Mac' in response.json()['detail']
+    assert not kobo.listing(tmp_path)
+    # Once the current connector reports the reader, the same request is accepted for it.
+    current = 'serial-'+'b'*20
+    library.save_inventory(tmp_path, {'device': current, 'books': [dict(path='book.epub', title='Book', sha256='a'*64)]})
+    assert kobo.request_removal(tmp_path, 'book.epub', current)['state'] == 'pending'
+    assert kobo.pending(tmp_path, current)
+
+
 def test_api_still_rejects_reusing_another_readers_command(tmp_path):
     for device in ['A', 'B']:
         library.save_inventory(tmp_path, {'device': device, 'books': [dict(path='book.epub', title='Book', sha256='a'*64)]})

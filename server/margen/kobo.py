@@ -6,7 +6,7 @@ import re
 import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
-from .library import LOCK, database, inventory, now, records, storage
+from .library import LOCK, database, inventory, legacy_reader, now, records, storage
 
 MAX_UPLOAD = 200_000_000
 RESERVED = re.compile(r"^margen-", re.I)
@@ -71,6 +71,10 @@ def destination(root, device):
     seen = inventory(root) or {}
     if not device or seen.get("device") != device:
         raise ValueError("Conecta el Kobo y actualiza su inventario antes de pedir este cambio.")
+    # An order for the old identity would stay pending forever: the current connector asks by serial.
+    if legacy_reader(device):
+        raise ValueError("Conecta el Kobo al Mac una vez para que Prelo lo reconozca con el conector actual; "
+                         "después vuelve a pedir este cambio.")
     return seen
 
 

@@ -69,6 +69,11 @@ def database(root):
             db.close()
 
 
+def legacy_reader(device):
+    """The hash connectors before 1.0 gave a reader, firmware included. No current connector reports it."""
+    return bool(re.fullmatch(r"[a-f0-9]{20}", device or ""))
+
+
 def prepare(db):
     db.executescript("""
         CREATE TABLE IF NOT EXISTS editions (
@@ -103,8 +108,7 @@ def prepare(db):
         ("Orden anterior sin lector identificado. Vuelve a solicitarla tras conectar el Kobo.", now()))
     # The old hash included firmware (or a mount path). It cannot prove a serial.
     # Retain the original target and payload; require a fresh explicit request.
-    legacy = [r[0] for r in db.execute("SELECT id,device FROM kobo_command_targets")
-              if re.fullmatch(r"[a-f0-9]{20}", r[1])]
+    legacy = [r[0] for r in db.execute("SELECT id,device FROM kobo_command_targets") if legacy_reader(r[1])]
     db.executemany("""UPDATE kobo_commands SET state='failed',message=?,done_at=?
         WHERE id=? AND state IN ('pending','executing')""",
         [("Identidad antigua del lector no verificable. Vuelve a solicitar el cambio tras conectar el Kobo.", now(), identity)
