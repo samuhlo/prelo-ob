@@ -222,6 +222,9 @@
 .margen-jobs { padding:14px 18px; margin-top:20px; border-left:3px solid var(--mg-accent); background:var(--mg-soft); border-radius:0 8px 8px 0; font-size:12px; line-height:1.7; }
 .margen-job-history { color:var(--text-muted); font-size:11px; line-height:1.65; margin-top:18px; }
 .margen-job-history summary { cursor:pointer; }
+.margen-advanced { border-top:1px solid var(--background-modifier-border); padding-top:var(--size-4-2); }
+.margen-advanced summary { cursor:pointer; color:var(--text-muted); font-size:var(--font-ui-small); }
+.margen-advanced[open] summary { margin-bottom:var(--size-4-2); }
 .margen-success { display:flex; align-items:center; gap:10px; padding:14px 18px; margin:24px 0 20px; background:var(--mg-soft); border-radius:10px; color:var(--mg-accent-text); font-size:12px; }
 .margen-success > span:first-child { display:flex; }
 .margen-success .margen-button { margin-left:auto; color:inherit; }
