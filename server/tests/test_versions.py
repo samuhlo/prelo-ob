@@ -105,3 +105,16 @@ def test_a_new_version_names_an_edition_or_nothing(setup):
     assert "ya no está" in missing["replacement"]
     assert client.post("/v1/publications", headers=AUTH, json={
         "title": "X", "notes": [NOTE], "replaces": str(uuid.uuid4())}).status_code == 422
+
+
+@pytest.mark.parametrize("action", ["cancel", "delete"])
+def test_taking_the_new_version_off_the_queue_keeps_the_old_book_on_the_kobo(setup, action):
+    client, mount, _, worker = setup
+    old = publish(client)
+    worker.synchronize(mount)
+    new = publish(client, replaces=old["id"])
+    assert client.post(f"/v1/publications/{new['id']}/action", headers=AUTH, json={"action": action}).status_code == 200
+    removal = [c for c in client.get("/v1/kobo", headers=AUTH).json()["commands"] if c["kind"] == "remove"]
+    assert [c["state"] for c in removal] == ["cancelled"]
+    worker.synchronize(mount)
+    assert (mount / old["filename"]).is_file()

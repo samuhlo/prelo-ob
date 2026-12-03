@@ -54,3 +54,4 @@ Criterio de éxito: crear el cuaderno de MP5161 desde Obsidian con una receta y 
 - 2026-12-03 · F4: el conector anuncia `kepub: true` en lugar de comparar versiones, porque el código sigue en 1.1.1 hasta publicar. Párrafos numerados sin huecos, como kepubify; la referencia deja huecos.
 - 2026-12-03 · Revisión de F4: `restore_backup.py` rechazaba una copia con un kepub en cola (corregido, con prueba); un kepub retenido por un conector anterior ya dice que hay que actualizar el conector.
 - 2026-12-03 · F5: la retirada se pide tras guardar y poner en cola la nueva, y solo si viaja en la misma conexión. Cada libro nuevo sustituye al anterior con el mismo título; las ediciones anteriores a F5 no guardan carpeta.
+- 2026-12-03 · Revisión de F5: quitar de la cola o eliminar la nueva edición dejaba pendiente la retirada de la anterior; ahora se cancela con ella (prueba en `test_versions.py`).

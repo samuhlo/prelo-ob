@@ -165,7 +165,7 @@ def _build_publication(request, edition_id, progress, cancelled):
                 library.change(data_root(), edition_id, "queue")
             if request.replaces:
                 # Asked only once the new edition is stored and queued: a failed build never removes the old one.
-                record["replacement"] = kobo.replace(data_root(), edition_id, request.replaces)
+                record["replacement"], record["replacement_command"] = kobo.replace(data_root(), edition_id, request.replaces)
                 (data_root() / edition_id / "manifest.json").write_text(json.dumps(record, ensure_ascii=False, indent=2))
         return load_publication(edition_id)
     finally:

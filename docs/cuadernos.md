@@ -62,7 +62,7 @@ Cada edición es un libro distinto en el Kobo, para no sustituir a ciegas un lib
 
 En la siguiente conexión del Kobo al Mac, el conector importa primero los subrayados de la versión anterior, la retira del lector y copia la nueva. La anterior se queda en la biblioteca, así que sus citas siguen enlazadas a sus notas. Se pierde la posición de lectura de la versión anterior.
 
-Prelo solo pide retirar la anterior si estaba en el Kobo y la nueva viaja en esa misma conexión. Si la nueva no está en cola, o es un kepub que el conector todavía no copia, la anterior se queda y Prelo lo avisa. Las ediciones creadas antes de esta versión no guardan su carpeta: para ellas, crea el cuaderno desde la carpeta y retira la anterior en la pestaña Kobo.
+Prelo solo pide retirar la anterior si estaba en el Kobo y la nueva viaja en esa misma conexión. Si la nueva no está en cola, o es un kepub que el conector todavía no copia, la anterior se queda y Prelo lo avisa. Si quitas la nueva de la cola o la eliminas antes de conectar el Kobo, la retirada de la anterior también se cancela. Las ediciones creadas antes de esta versión no guardan su carpeta: para ellas, crea el cuaderno desde la carpeta y retira la anterior en la pestaña Kobo.
 
 ## Formato Kobo (kepub)
 
