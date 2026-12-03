@@ -79,3 +79,17 @@ Las pruebas de instalación usan vaults/directorios temporales y sustitutos de D
 ## Preparar la aceptación de una versión
 
 `python scripts/smoke_service.py --build --image prelo-ci --output data/validation` comprueba el servicio en volúmenes temporales y deja EPUB sintéticos. `python scripts/check_beta.py --digest` muestra la huella de las fuentes de producto. Tras completar las comprobaciones requeridas, registra su fecha y un resumen sanitizado en `docs/beta-acceptance.json`, junto a esa huella. `python scripts/check_beta.py` debe pasar antes de crear el tag. Los estados pendientes son deliberados: no cambiarlos para saltarse una prueba manual. El CI normal puede pasar aunque todavía no se haya autorizado publicar la candidata.
+
+## Aceptación física de los cuadernos de estudio
+
+Las pruebas usan un Kobo sintético; esto lo comprueba el propietario con el Kobo Libra Colour y una instalación de la versión candidata, antes de quitar «en pruebas» del kepub. Prepara el cuaderno desde Obsidian con la receta de la asignatura (`libro.md` en su carpeta) y envíalo por USB, una vez como EPUB y otra con «Formato Kobo (kepub)».
+
+1. **Portada en la biblioteca.** El cuaderno y su repaso muestran en la biblioteca del Kobo la portada JPEG (código, título, color); no la portada genérica. Igual en la miniatura y al abrir el libro.
+2. **Estructura.** Para MP5161: un solo tomo con 3 partes, 7 temas (6 más el repaso final) y 49 notas; índice impreso y «Cómo usar este libro» al principio; el índice del lector anida partes, temas y notas.
+3. **Soluciones.** En un cuestionario, «Ver solución N →» lleva a la solución al final de la nota y «← Volver a la pregunta» regresa a la pregunta. Las preguntas rápidas de un resumen hacen lo mismo. Un callout plegado que no es pregunta ni respuesta se lee abierto en su sitio.
+4. **Subrayados.** Subraya un pasaje de un resumen y otro dentro de una solución de un cuestionario, en el EPUB y en el kepub. Tras conectar el Kobo, cada cita aparece en Obsidian con «Origen» enlazando a su nota. En el kepub, anota el `ContentID` y el `StartContainerPath` del subrayado (sin su texto) para confirmar el formato que acepta el resolvedor.
+5. **Nueva versión.** Cambia una nota, usa «Nueva versión de este cuaderno» y conecta el Kobo: en esa misma conexión se importan los subrayados de la versión anterior, desaparece del lector y aparece la nueva. La anterior sigue en la biblioteca de Prelo y sus citas siguen enlazadas.
+6. **EPUB externo.** Un EPUB enviado desde la pestaña Kobo con «·» en el nombre llega con ese nombre y aparece en la cola con su título.
+
+Registra el resultado de forma sanitizada en `docs/beta-acceptance.json`, como el resto de comprobaciones manuales.
+
