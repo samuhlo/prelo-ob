@@ -16,7 +16,7 @@ import { blockOf, imageSize, isIndex, notebookLimits, readingPixels, studyOrder,
 import { autoBook, BookPlan, bookPaths, bookRequest, keepOnly, parseRecipe, recipeBook, recipeSource, RECIPE_FILE, reviewBook, topicKeys } from "./recipe";
 import { installPluginFiles, recoverPluginUpdate, UpdateTransaction } from "./installation";
 import { validateConnection, Connection } from "./connection";
-import type { KoboPlace } from "./delivery";
+import { isEditionFile, type KoboPlace } from "./delivery";
 import type { KoboBook } from "./reader";
 import { compareVersions, findUpdate, installable, parseServerUpdate, PLUGIN_FILES, RELEASES_API, RELEASES_URL, ReleaseUpdate, ServerUpdate, serverUpdatePending, UPDATE_INTERVAL, verifyUpdate } from "./updates";
 
@@ -313,7 +313,7 @@ export default class Prelo extends Plugin {
         try {
           published.push(await this.createPublication({
             title: volumeTitle(name, index + 1, parts.length), style: "notebook", preserve_order: c.preserveOrder,
-            use_ai: c.useAI, language, send_to_kobo: c.sendToKobo,
+            use_ai: c.useAI, language, send_to_kobo: c.sendToKobo, kepub: c.kepub === true,
             notes: part.map(note => byPath.get(note.path)!), assets: [...ids].map(id => assets.get(id)!),
             ...edition ? { book: bookRequest(edition, new Set(part.map(note => note.path)), path => byPath.get(path)!.id) } : {},
           }, message => progress(label + message)));
@@ -819,7 +819,7 @@ export default class Prelo extends Plugin {
     return target;
   }
   async sendUsb(publication: Publication) {
-    if (!/^margen-[0-9a-f-]{36}\.epub$/.test(publication.filename)) throw new Error("Nombre de publicación no válido.");
+    if (!isEditionFile(publication.filename)) throw new Error("Nombre de publicación no válido.");
     const mount = this.state.settings.koboPath;
     await this.verifyKobo();
     const local = await this.saveEpub(publication);

@@ -320,7 +320,10 @@ def maintenance(action):
 
 @app.get("/v1/deliveries", dependencies=[Depends(auth)])
 def pending_deliveries():
-    return [r for r in publications() if r["delivery"] in {"queued", "transferring"} and r["available"]]
+    # An older connector rejects a kepub's name and stops the whole USB sync: it waits for one that can carry it.
+    kepub = library.device_state(data_root()).get("kepub") is True
+    return [r for r in publications() if r["delivery"] in {"queued", "transferring"} and r["available"]
+            and (kepub or not r["filename"].endswith(".kepub.epub"))]
 
 
 class Receipt(BaseModel):
@@ -352,6 +355,8 @@ class DeviceStatus(BaseModel):
     device: str = Field(default="", max_length=100)
     last_sync: dict | None = None
     updater: bool = False
+    # The connector can copy margen-<id>.kepub.epub.
+    kepub: bool = False
 
 
 class KoboBook(BaseModel):

@@ -139,7 +139,7 @@ def read_kobo(mount):
 
 
 ONBOARD = "file:///mnt/onboard/"
-EDITION_FILE = re.compile(r"margen-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.epub")
+EDITION_FILE = re.compile(r"margen-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.kepub)?\.epub")
 
 
 
@@ -367,7 +367,7 @@ class Worker:
 
     def report(self, state, message, device=""):
         return self.api("/v1/device", {"state": state, "message": message, "device": device, "last_sync": self.last_sync,
-                                       "version": __version__, "updater": self.can_update()})
+                                       "version": __version__, "updater": self.can_update(), "kepub": True})
 
     def can_update(self):
         return bool(self.config_path and self.config.get("update_command"))
@@ -408,7 +408,7 @@ class Worker:
             sent = 0
             for publication in self.api("/v1/deliveries"):
                 identity = publication["id"]
-                if not re.fullmatch(r"[a-f0-9-]{36}", identity) or publication["filename"] != f"margen-{identity}.epub":
+                if not re.fullmatch(r"[a-f0-9-]{36}", identity) or publication["filename"] not in (f"margen-{identity}.epub", f"margen-{identity}.kepub.epub"):
                     raise ValueError("Nombre de publicación no válido.")
                 self.api(f"/v1/deliveries/{identity}/claim", {"device": device})
                 self.report("working", "Copiando publicaciones pendientes.", device)

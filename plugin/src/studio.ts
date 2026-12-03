@@ -25,6 +25,8 @@ export type Composer = {
   useAI: boolean; sendToKobo: boolean; step: 1 | 2; draftId?: string;
   // Cuaderno por temas: also publish its review edition. Unset means yes.
   review?: boolean;
+  // Kobo's own reading engine (.kepub.epub), still behind an option until it is checked on a reader.
+  kepub?: boolean;
   // A magazine is being prepared; otherwise Preparar revista shows the start screen.
   active: boolean;
 };
@@ -33,7 +35,7 @@ type Library = {
   version?: string;
   issues?: { edition: string; kind: string }[];
   publications: Publication[];
-  device: { state: string; message: string; version?: string; updater?: boolean; heartbeat_at?: string; last_sync?: { at: string; added: number; sent: number } };
+  device: { state: string; message: string; version?: string; updater?: boolean; kepub?: boolean; heartbeat_at?: string; last_sync?: { at: string; added: number; sent: number } };
   storage: { used_bytes: number; limit_bytes: number };
   jobs: { id: string; state: string; message: string; updated_at: string }[];
 };
@@ -467,6 +469,12 @@ export class StudioView extends ItemView {
       reviewCopy.createEl("strong", { text: "Crear también la edición de repaso" });
       reviewCopy.createEl("small", { text: "Un segundo libro, «· Repaso», con los resúmenes y la autoevaluación de cada tema y el repaso final." });
     }
+    const kobo = fields.createEl("label", { cls: "margen-toggle-row" });
+    const kepub = kobo.createEl("input", { type: "checkbox" }); kepub.checked = c.kepub === true;
+    kepub.onchange = () => this.plugin.changeComposer({ kepub: kepub.checked });
+    const koboCopy = kobo.createDiv();
+    koboCopy.createEl("strong", { text: "Formato Kobo (kepub) · en pruebas" });
+    koboCopy.createEl("small", { text: "El Kobo lo abre con su propio motor: mejor maquetación y estadísticas por capítulo. Necesita el conector del Mac actualizado; los subrayados vuelven a su nota igual que en un EPUB." });
     const delivery = fields.createEl("label", { cls: "margen-toggle-row" });
     const send = delivery.createEl("input", { type: "checkbox" }); send.checked = c.sendToKobo;
     send.onchange = () => { c.sendToKobo = send.checked; void this.plugin.save(); };
@@ -722,7 +730,7 @@ export class StudioView extends ItemView {
     const copy = card.createDiv({ cls: "margen-book-copy" });
     copy.createEl("small", { text: `${labelStyle(p.style)} · ${date(p.created_at)}` });
     copy.createEl("h2", { text: p.title });
-    const state = deliveryState(p);
+    const state = deliveryState(p, { kepubConnector: this.library?.device.kepub === true });
     const status = copy.createSpan({ text: `${p.pinned ? "★ " : ""}${state.text}`, cls: `margen-book-status ${state.tone}` });
     if (p.on_kobo === "not_imported") status.title = "Desconecta el cable y espera a que el Kobo termine de importar. Si sigue sin aparecer, el lector no ha podido abrir este EPUB.";
     if (p.available === false) return;

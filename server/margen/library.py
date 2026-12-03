@@ -116,12 +116,17 @@ def prepare(db):
     db.commit()
 
 
+def edition_files(identity):
+    """The names an edition's book may have: an EPUB or, for Kobo's own engine, a kepub."""
+    return (f"margen-{identity}.epub", f"margen-{identity}.kepub.epub")
+
+
 def load_manifest(path):
     """A validated manifest, note text included. Raises ValueError when it is damaged."""
     try:
         record = json.loads(path.read_text())
         identity = edition(record["id"])
-        if identity != path.parent.name or record["filename"] != f"margen-{identity}.epub":
+        if identity != path.parent.name or record["filename"] not in edition_files(identity):
             raise ValueError()
         datetime.fromisoformat(record["created_at"])
         for field in ("title", "subtitle"):
@@ -257,7 +262,7 @@ def change(root, identity, action):
         elif action == "delete":
             # Retain provenance so annotations from a Kobo copy still resolve.
             folder = Path(root) / identity
-            for name in (f"margen-{identity}.epub", "cover.svg"):
+            for name in (*edition_files(identity), "cover.svg"):
                 (folder / name).unlink(missing_ok=True)
             db.execute("UPDATE editions SET delivery='none',queued_at=NULL,pinned=0,archived_at=COALESCE(archived_at,?) WHERE id=?",
                        (now(), identity))
@@ -271,7 +276,8 @@ def change(root, identity, action):
 
 def receipt(root, identity, checksum, device):
     edition(identity)
-    book = Path(root) / identity / f"margen-{identity}.epub"
+    book = next((Path(root) / identity / name for name in edition_files(identity) if (Path(root) / identity / name).is_file()),
+                Path(root) / identity / edition_files(identity)[0])
     if not book.is_file() or hashlib.sha256(book.read_bytes()).hexdigest() != checksum:
         raise ValueError("La copia recibida no coincide con la edición del servidor.")
     with database(root) as db:

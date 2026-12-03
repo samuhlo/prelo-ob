@@ -34,7 +34,7 @@ BRAT instala directamente desde las releases. La publicación en el catálogo of
 
 Las pruebas usan directorios temporales, credenciales sintéticas y bases SQLite creadas para cada caso. No ejecutes `scripts/install.py` contra tu vault y servicio de uso diario como sustituto de esas pruebas. `--check` comprueba requisitos y detecta conflictos sin instalar.
 
-Para EPUBCheck usa `scripts/validate_epub.py --checker /ruta/a/epubcheck publicación.epub`. `examples/notas` contiene una asignatura ficticia con la forma de un vault de estudio (temas, resúmenes, cuestionarios, prácticas, chuleta y glosario); `cd server && uv run python ../scripts/build_example.py --output ../data/example` genera con ella un cuaderno de muestra para validarlo; resuelve su receta (`libro.md`) con el código del plugin a través de `scripts/example_book.ts`, así que necesita las dependencias del plugin instaladas. Nunca uses notas reales en CI. El validador crea un contenedor aislado y copia archivos con `docker cp`; no utiliza montajes del equipo. Las pruebas de USB físico y de arranque de los agentes deben registrarse por separado.
+Para EPUBCheck usa `scripts/validate_epub.py --checker /ruta/a/epubcheck publicación.epub`. `examples/notas` contiene una asignatura ficticia con la forma de un vault de estudio (temas, resúmenes, cuestionarios, prácticas, chuleta y glosario); `cd server && uv run python ../scripts/build_example.py --output ../data/example` genera con ella un cuaderno de muestra y su edición de repaso para validarlos (`--kepub` los genera como kepub); resuelve su receta (`libro.md`) con el código del plugin a través de `scripts/example_book.ts`, así que necesita las dependencias del plugin instaladas. Nunca uses notas reales en CI. El validador crea un contenedor aislado y copia archivos con `docker cp`; no utiliza montajes del equipo. Las pruebas de USB físico y de arranque de los agentes deben registrarse por separado.
 
 El formato de datos y el identificador de plugin mantienen `margen` por compatibilidad. Un cambio visual o de nombre no debe convertirse en una migración de datos ni de identificadores.
 
@@ -52,6 +52,14 @@ El aviso aparece en Prelo y en Ajustes, con «Actualizar ahora» y un enlace a l
 El protocolo de gestión del lector requiere un inventario reciente con identificador del dispositivo y SHA-256 del archivo. Cada orden se asocia al lector en la tabla adicional `kobo_command_targets`, conservando los identificadores y filas anteriores. Al adoptar un catálogo anterior, las órdenes pendientes sin destino pasan a fallidas con un aviso; deben solicitarse de nuevo tras conectar el lector. No se ejecutan automáticamente.
 
 El conector reclama una orden antes de modificar archivos. Una cancelación solo se confirma antes de la reclamación; una orden en ejecución se recupera para el mismo lector con el mismo identificador de reclamación. Los resultados se pueden confirmar de nuevo. Un archivo que cambió se conserva. Los conectores antiguos que consultan órdenes sin identificar el dispositivo no reciben órdenes. Actualiza servicio, conector y plugin conjuntamente; no rebajes solo el servidor después de activar este protocolo.
+
+## Ediciones kepub
+
+Una edición creada con «Formato Kobo (kepub)» se llama `margen-<uuid>.kepub.epub`: el Kobo solo usa su propio motor con esa extensión. El identificador de la edición no cambia y las fichas anteriores siguen con `margen-<uuid>.epub`; no hay migración. Ficha, conector, resolvedor y plugin aceptan los dos nombres, y ninguno más.
+
+Cada párrafo y cada imagen de las páginas (salvo portada y navegación) va en un `koboSpan` numerado en orden de lectura, sin huecos. La ficha guarda en `kobo_spans`, por archivo, el primer párrafo de cada nota; el Kobo apunta un subrayado de un kepub a un span (`span#kobo\.P.S`), y el resolvedor busca la nota cuyo primer párrafo es el mayor que no pasa de `P`. Si no hay span, vale lo de siempre: archivo del capítulo y texto.
+
+Un conector anterior rechaza ese nombre y detiene toda la sincronización USB. Por eso el conector anuncia `kepub: true` en su aviso y el servicio solo le entrega kepubs a un conector que lo anuncie; los demás esperan en cola. El formato real de la ubicación de un subrayado en un kepub no se ha visto todavía en el lector: el resolvedor acepta `…kepub.epub!!EPUB/text/n_x.xhtml` y `…kepub.epub!EPUB!text/n_x.xhtml`, y la aceptación física lo confirma.
 
 ## Comprobación editorial de la beta
 
