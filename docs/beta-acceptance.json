@@ -1,29 +1,29 @@
 {
-  "version": "1.1.0",
-  "product_sha256": "d177767c170783be3c3a35f4a8379966e64654a92786e3c13c43b209fe38f00a",
+  "version": "1.1.1",
+  "product_sha256": "c70da397b90aa0f48b1dfb68f64fe9b5fca8007951ea7f3bb281d419c9be2937",
   "checks": {
     "clean_mac_install": {
       "status": "waived",
-      "date": "2026-12-01",
-      "summary": "El propietario dispensa expresamente la instalación de 1.1.0 en otro Mac limpio para publicarla y probarla después. Los instaladores no cambian respecto a 1.0.2. No se certifica esa prueba para esta versión.",
+      "date": "2026-12-03",
+      "summary": "El propietario dispensa expresamente la instalación de 1.1.1 en otro Mac limpio para publicarla y probarla después. Los instaladores no cambian respecto a 1.1.0. No se certifica esa prueba para esta versión.",
       "approved_by": "owner"
     },
     "obsidian_upgrade": {
       "status": "waived",
-      "date": "2026-12-01",
-      "summary": "El propietario dispensa expresamente la actualización 1.0.2 → 1.1.0 en Obsidian real para hacerla tras publicar. Pruebas automáticas del plugin y del borrador del cuaderno; no certifican la actualización.",
+      "date": "2026-12-03",
+      "summary": "El propietario dispensa expresamente la actualización 1.1.0 → 1.1.1 en Obsidian real para hacerla tras publicar. El plugin solo cambia de versión; sus pruebas automáticas pasan y no certifican la actualización.",
       "approved_by": "owner"
     },
     "usb_roundtrip": {
       "status": "waived",
-      "date": "2026-12-01",
-      "summary": "El propietario dispensa expresamente la ida y vuelta USB con Kobo físico para 1.1.0. La copia USB y la importación de subrayados no cambian; el cuaderno de unidad conserva las anclas de nota y bloque. No se certifica una prueba física de esta versión.",
+      "date": "2026-12-03",
+      "summary": "El propietario dispensa expresamente la ida y vuelta USB con Kobo físico para 1.1.1. La copia USB y la importación de subrayados no cambian; el servicio rechaza órdenes para la identidad anterior a 1.0. Una copia real hecha con el conector 1.1.0 no certifica esta versión.",
       "approved_by": "owner"
     },
     "backup_recovery": {
       "status": "waived",
-      "date": "2026-12-01",
-      "summary": "El propietario dispensa expresamente la recuperación de biblioteca para 1.1.0. El formato de la biblioteca y de las copias no cambia; las fichas pueden llevar plan.frame, que las versiones anteriores ignoran. No se certifica una recuperación de esta versión.",
+      "date": "2026-12-03",
+      "summary": "El propietario dispensa expresamente la recuperación de biblioteca para 1.1.1. El formato de la biblioteca y de las copias no cambia. No se certifica una recuperación de esta versión.",
       "approved_by": "owner"
     }
   }

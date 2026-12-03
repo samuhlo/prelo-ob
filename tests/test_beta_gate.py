@@ -1,5 +1,6 @@
 import json
 import sys
+import pytest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from check_beta import check, product_digest, REQUIRED
@@ -81,12 +82,12 @@ def test_release_allows_only_the_documented_waivers(tmp_path, monkeypatch):
 
 
 
-def test_release_accepts_the_owner_waiver_of_every_manual_check_for_1_1_0(tmp_path, monkeypatch):
-    import pytest
+@pytest.mark.parametrize('version', ['1.1.0', '1.1.1'])
+def test_release_accepts_the_owner_waiver_of_every_manual_check(tmp_path, monkeypatch, version):
     (tmp_path/'docs').mkdir();(tmp_path/'server/margen').mkdir(parents=True)
-    (tmp_path/'manifest.json').write_text('{"version":"1.1.0"}')
+    (tmp_path/'manifest.json').write_text(json.dumps({'version':version}))
     (tmp_path/'server/margen/app.py').write_text('# product code')
-    record={'version':'1.1.0','product_sha256':product_digest(tmp_path),'checks':{
+    record={'version':version,'product_sha256':product_digest(tmp_path),'checks':{
         name:{'status':'waived','date':'2026-12-01','summary':'Synthetic waiver fixture','approved_by':'owner'} for name in REQUIRED}}
     def save():
         (tmp_path/'docs/beta-acceptance.json').write_text(json.dumps(record))

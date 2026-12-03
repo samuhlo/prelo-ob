@@ -171,7 +171,9 @@ Un lector sin ese dato requiere revisar sus metadatos; la ruta de montaje no lo 
 Las órdenes pendientes o en ejecución con el hash antiguo de 20 caracteres pasan a
 fallidas, conservando su destino y contenido. Ese hash no permite demostrar qué serie
 lo originó. Conecta de nuevo el Kobo, revisa su inventario y solicita otra vez los cambios;
-puedes descartar el aviso antiguo en «Próxima conexión». Ninguna retirada se reasigna
+puedes descartar el aviso antiguo en «Próxima conexión». Mientras el último inventario
+venga del conector antiguo, Prelo rechaza nuevas subidas y retiradas y pide conectar el
+Kobo una vez: con esa identidad, ningún conector actual las recogería. Ninguna retirada se reasigna
 por coincidencia de ruta o de archivos. Actualiza servicio y conector juntos, sin una
 copia USB activa. Los nombres de ediciones y las claves de citas no cambian.
 
